@@ -2,7 +2,8 @@
 
 Each function returns (known, unknown): lists of short texts. `known` differences are on the
 list the plan allows (the table's name, the log prefix, the core's user, file paths, comments,
-one kill name per line, CIDRs written out, direct_allow also for forwarded traffic); any
+one kill name per line, CIDRs written out, direct_allow also for forwarded traffic, and in
+"all" mode forwarded traffic held from every interface, not only docker* and br-*); any
 `unknown` difference stops `migrate run`. No text here holds a server address, key or
 password: the core config is compared by JSON path only, and DNS names that are proxy servers
 are counted, not named.
@@ -98,6 +99,17 @@ def ruleset(old_text, new_text, old_table, old_prefix, new_table, new_prefix, ui
     if uid_map:
         known.append("firewall: the core's user is the new one")
     unknown = []
+    # "all" mode: the old rules held forwarded traffic only from docker* and br-*; the new
+    # ones hold it from every interface (VMs on virbr0 and other bridges too).
+    old_fwd = {'add rule inet T forward iifname "docker*" jump block',
+               'add rule inet T forward iifname "br-*" jump block'}
+    new_fwd = "add rule inet T forward jump block"
+    if (all(a[x] and not b[x] for x in old_fwd) and b[new_fwd] and not a[new_fwd]):
+        known.append("firewall: forwarded traffic is held from every interface, not only "
+                     "docker* and br-* (virtual machines too)")
+        for x in old_fwd:
+            del a[x]
+        del b[new_fwd]
     for line in sorted(set(a) | set(b)):
         if a[line] == b[line]:
             continue

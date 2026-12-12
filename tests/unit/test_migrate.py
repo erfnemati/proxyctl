@@ -238,6 +238,21 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(len(unknown), 3, unknown)
         self.assertFalse(any("990" in u or "203.0" in u for u in unknown))
 
+    def test_ruleset_forward_from_every_interface_is_known(self):
+        head = ("add table inet netguard\n"
+                "add rule inet netguard forward ct state established,related accept\n")
+        old = (head + 'add rule inet netguard forward iifname "docker*" jump block\n'
+               'add rule inet netguard forward iifname "br-*" jump block\n')
+        new = head.replace("netguard", "proxyctl") + "add rule inet proxyctl forward jump block\n"
+        known, unknown = compare.ruleset(old, new, "netguard", "netguard-block: ", "proxyctl",
+                                         "proxyctl-block: ", {})
+        self.assertEqual(unknown, [])
+        self.assertTrue(any("every interface" in k for k in known), known)
+        # only that exchange: a new block without the old pair is not explained by it
+        _, unknown = compare.ruleset(head, new, "netguard", "netguard-block: ", "proxyctl",
+                                     "proxyctl-block: ", {})
+        self.assertEqual(len(unknown), 1, unknown)
+
     def test_dnsmasq_by_meaning(self):
         old = ("port=53\nservers-file=/x\nserver=/a.example/b.example/127.0.0.1#5300\n"
                "nftset=/a.example/b.example/4#inet#netguard#kill4,6#inet#netguard#kill6\n"

@@ -23,7 +23,8 @@ kill_switch = "domains"         # domains: only the kill list is closed; all: ev
 allow_users = []                # besides the core's own user
 allow_groups = []               # e.g. the group v2rayN is started under
 direct_allow = []               # CIDRs any program may reach directly
-block_forward = true            # containers are held to the rules too (limits: docs/guard.md)
+block_forward = true            # containers and VMs are held to the rules too (docs/guard.md)
+forward_allow_from = []         # interfaces whose forwarded traffic is left alone, e.g. ["wg0"]
 external_configs = []           # external mode: core configs to read server names from
 trial_seconds = 120
 wireguard = { connections = [], mark_base = 51820 }    # NetworkManager WireGuard connections

@@ -70,7 +70,8 @@ How these work together is in [guard.md](guard.md).
 | `allow_users` | `[]` | users that may go out directly, besides the core's own user |
 | `allow_groups` | `[]` | groups that may go out directly (for example the group v2rayN runs under) |
 | `direct_allow` | `[]` | CIDRs any program may reach directly |
-| `block_forward` | `true` | forwarded traffic is filtered too. With `domains` that is all of it; with `all` only traffic coming from interfaces named `docker*` or `br-*` |
+| `block_forward` | `true` | forwarded traffic (containers, VMs, anything this machine routes) is held to the same rules: the kill list with `domains`; with `all`, every new connection to an address outside the local ranges and `direct_allow`, from any interface |
+| `forward_allow_from` | `[]` | interfaces whose forwarded traffic guard leaves alone, for machines this one routes for (a WireGuard server's `wg0`, a hotspot); `"wg*"` matches a prefix. See [guard.md](guard.md#what-it-does) |
 | `external_configs` | `[]` | external mode: core configs to read the proxy servers' names from |
 | `trial_seconds` | `120` | how long `guard try` waits for `guard keep` (30 to 3600) |
 | `wireguard` | `{ connections = [], mark_base = 51820 }` | NetworkManager WireGuard connections whose packets are marked and let out |

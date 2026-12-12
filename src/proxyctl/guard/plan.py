@@ -53,6 +53,8 @@ def inputs_from(settings, state):
         "allow_groups": list(g.allow_groups),
         "direct_allow": list(g.direct_allow),
         "block_forward": bool(g.block_forward),
+        # Only when set, so the digest of a policy kept before this key existed stays the same.
+        **({"forward_allow_from": list(g.forward_allow_from)} if g.forward_allow_from else {}),
         "external_configs": list(g.external_configs),
         "wireguard": {"connections": list(g.wireguard.connections),
                       "mark_base": g.wireguard.mark_base},
@@ -136,6 +138,7 @@ class GuardPlan:
     killnet: list = field(default_factory=list)
     direct_allow: list = field(default_factory=list)
     block_forward: bool = True
+    forward_allow_from: list = field(default_factory=list)   # interfaces guard leaves alone
     listen6: bool = True
     entries: list = field(default_factory=list)      # main dnsmasq file
     geosite_entries: list = field(default_factory=list)   # the long lists, in their own file
@@ -273,6 +276,7 @@ def build(policy, env):
     wg = policy["wireguard"]
     p.marks = [wg["mark_base"] + i for i in range(1, len(wg["connections"]) + 1)]
     p.direct_allow = list(policy["direct_allow"])
+    p.forward_allow_from = list(policy.get("forward_allow_from") or [])
 
     # the names
     seen = {}

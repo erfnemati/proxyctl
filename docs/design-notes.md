@@ -28,6 +28,7 @@ scripts on filtered networks. Please keep it when you change the code.
 | The DoH servers are fixed addresses with their names. | The DoH program needs no lookup of its own. |
 | One firewall table, changed in place, never deleted while on. | The sets of closed addresses must survive a refresh, or cached names would leak. |
 | Only outgoing and forwarded traffic is filtered; open connections pass in `all` mode. | An ssh session must survive turning the switch on. |
+| In `all` mode forwarded traffic is held whatever interface it comes in on, unless the interface is in `forward_allow_from`. | Containers and VMs use bridges with any name (`virbr0`, `lxcbr0`, `podman0`); a list of names always misses one. A machine that routes for others opts out per interface. |
 | The revert timer starts before anything changes, outside your shell, with a token. | The session that started the trial may die, and an old timer must not end a newer trial. |
 | `try` enables the boot unit before anything changes, also without `guard setup` (for that trial only, marked by `trial-boot`). | The timer does not survive a reboot; without the boot unit, `resolv.conf` would stay pointed at a DNS service that no longer runs. |
 | A trial that runs out returns to the kept rules, not to the new ones. | An untested change must not stay. |

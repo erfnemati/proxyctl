@@ -4,8 +4,9 @@ the connections that test leaves). Covers: a trial that runs out (back to off, t
 kept rules), keep, `on` with new settings starting a trial, revert, both kill-switch modes (a
 normal user is rejected, the core's user passes, the kill set fills on lookup through DoH over
 the proxy), DNS rules and kill entries applying directly, `off` with a broken config and state,
-boot, and a reboot during a trial (the first one, without guard setup, and one over kept
-rules). Every check prints PASS or FAIL; the exit status is the number of failures."""
+boot, a reboot during a trial (the first one, without guard setup, and one over kept
+rules), and forwarded traffic from the guest container (guest.py), which routes through this
+one like a virtual machine on a bridge. Every check prints PASS or FAIL; the exit status is the number of failures."""
 import json
 import os
 import shutil
@@ -19,6 +20,7 @@ CONFIG = "/etc/proxyctl/config.toml"
 STATE = "/var/lib/proxyctl/state.json"
 GUARD = "/var/lib/proxyctl/guard"
 BASE = None
+GUEST = "http://198.51.100.40:8081/probe"
 
 
 def write_config(extra_guard=""):
@@ -41,6 +43,13 @@ def direct(user, url=f"{UP}/ip"):
     """True if `user` reaches url without the proxy."""
     code, _ = sh(f"runuser -u {user} -- curl -sS -f --noproxy '*' --max-time 5 -o /dev/null {url}")
     return code == 0
+
+
+def guest_out():
+    """True if the guest behind this machine reaches the upstream directly (forwarded here).
+    Asked as the core's user, which may reach the guest in every mode."""
+    code, out = sh(f"runuser -u _proxyctl -- curl -sS --noproxy '*' --max-time 15 {GUEST}")
+    return code == 0 and out.strip() == "ok"
 
 
 def status():
@@ -112,6 +121,12 @@ def main():
         px("dns add domain:proxyctl-test-net --via network")   # Docker's DNS knows these
     check("kill add while off only saves", not table() and "ai.test" in px("guard kill list"))
     check("off: nobody goes out directly", direct("nobody"))
+    # This machine routes for the guest, with NAT, as a host does for its virtual machines.
+    sh("nft add table ip proxyctl-test-nat")
+    sh("nft 'add chain ip proxyctl-test-nat post { type nat hook postrouting priority srcnat; }'")
+    sh("nft flush chain ip proxyctl-test-nat post")
+    sh("nft add rule ip proxyctl-test-nat post ip saddr 198.51.100.40 masquerade")
+    check("off: the guest goes out through this machine", guest_out())
 
     print("== a reboot during the first trial, without guard setup, ends with guard off")
     check("no boot unit before the first trial", not boot_unit_enabled())
@@ -145,6 +160,7 @@ def main():
     check("domains: nobody is rejected for a kill address", not direct("nobody"))
     check("domains: root too", not direct("root"))
     check("domains: the core's user passes", direct("_proxyctl"))
+    check("domains: the guest is held to the kill list", not guest_out())
     check("domains: through the proxy works", via() == "198.51.100.10")
     check("resolv.conf points at guard", "nameserver 127.0.0.1" in resolv(), resolv())
     code, out = sh("getent hosts proxyctl-test-upstream.proxyctl-test-net")
@@ -173,6 +189,7 @@ def main():
     check("all: nobody is rejected", not direct("nobody"))
     check("all: root is rejected", not direct("root"))
     check("all: the core's user passes", direct("_proxyctl"))
+    check("all: the guest is held too (its interface is not docker* or br-*)", not guest_out())
     check("all: through the proxy works", via() == "198.51.100.10")
     code, out = sh("runuser -u nobody -- getent hosts proxyctl-test-upstream.proxyctl-test-net")
     check("all: a network DNS rule still resolves", code == 0, out)
@@ -211,6 +228,17 @@ def main():
           and not direct("nobody"), kill_set())
     check("the boot unit stays (kept)", boot_unit_enabled())
     write_config()
+
+    print("== forward_allow_from: an interface this machine routes for is left alone")
+    write_config('kill_switch = "all"\nforward_allow_from = ["eth0"]')
+    px("guard try 60")
+    check("trial on (all)", status()["kill_switch"] == "all")
+    check("all + forward_allow_from: the guest goes out", guest_out())
+    check("all + forward_allow_from: this machine is still held", not direct("nobody")
+          and direct("_proxyctl"))
+    px("guard revert")
+    write_config()
+    check("kept rules again: the guest is held to the kill list", not guest_out())
 
     print("== DNS rules and kill entries apply directly")
     out = px("guard kill add domain:more.test")

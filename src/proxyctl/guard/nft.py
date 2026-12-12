@@ -5,6 +5,12 @@ kill4/kill6 hold the addresses dnsmasq has handed out for kill-list names, and e
 while dnsmasq still has those names cached would let the addresses through. Everything else is
 flushed and written again on each apply. Only `output` and `forward` are filtered, never
 `input`, and in "all" mode established connections pass first, so ssh sessions survive.
+
+Forwarded traffic (containers, virtual machines, anything this machine routes) is held to the
+same rules as the machine's own when `block_forward` is on: in "domains" mode the kill list, in
+"all" mode every new connection to an address outside the private ranges and `direct_allow`,
+whatever interface it comes in on. Traffic coming in on an interface in `forward_allow_from`
+(a VPN server's or a shared connection's) is left alone.
 """
 from proxyctl.guard.plan import PRIVATE4, PRIVATE6, split46
 
@@ -53,8 +59,13 @@ def render(p):
             r.append(f"add rule {t} output meta skgid {_set(p.allow_gids)} accept")
         return r
 
+    def forward_pass():
+        return [f'add rule {t} forward iifname "{name}" accept'
+                for name in p.forward_allow_from] if p.block_forward else []
+
     if p.kill_switch == "domains":
         out += allowed()
+        out += forward_pass()
         for m in ("ip daddr @kill4", "ip daddr @killnet4", "ip6 daddr @kill6",
                   "ip6 daddr @killnet6"):
             out.append(f"add rule {t} output {m} jump block")
@@ -85,8 +96,9 @@ def render(p):
         out.append(f"add rule {t} output ip6 daddr {_set(a6)} accept")
     out.append(f"add rule {t} output jump block")
     if p.block_forward:
+        out.append(f"add rule {t} forward ct state established,related accept")
+        out += forward_pass()
         out += [
-            f"add rule {t} forward ct state established,related accept",
             f"add rule {t} forward ip daddr {_set(PRIVATE4)} accept",
             f"add rule {t} forward ip6 daddr {_set(PRIVATE6)} accept",
         ]
@@ -94,6 +106,5 @@ def render(p):
             out.append(f"add rule {t} forward ip daddr {_set(a4)} accept")
         if a6:
             out.append(f"add rule {t} forward ip6 daddr {_set(a6)} accept")
-        out += [f'add rule {t} forward iifname "docker*" jump block',
-                f'add rule {t} forward iifname "br-*" jump block']
+        out.append(f"add rule {t} forward jump block")
     return "\n".join(out) + "\n"

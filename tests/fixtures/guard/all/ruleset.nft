@@ -41,5 +41,4 @@ add rule inet proxyctl forward ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0
 add rule inet proxyctl forward ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept
 add rule inet proxyctl forward ip daddr { 203.0.113.5/32 } accept
 add rule inet proxyctl forward ip6 daddr { 2001:db8::1/128 } accept
-add rule inet proxyctl forward iifname "docker*" jump block
-add rule inet proxyctl forward iifname "br-*" jump block
+add rule inet proxyctl forward jump block

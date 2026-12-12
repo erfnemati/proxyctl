@@ -101,6 +101,15 @@ through it.
 - `guard`'s DNS does not start: something else may use port 53. `sudo proxyctl guard setup`
   says what. Look at `sudo journalctl -u proxyctl-dns -n 50`.
 
+## A VM, container or routed machine has no internet with `all` mode
+
+That is the kill switch working: forwarded traffic may reach the internet only through the
+proxy. Point the program in the VM or container at the proxy (from inside, `127.0.0.1` is the
+guest itself: it needs an address of the host that `proxy.address` listens on). For machines
+this one routes for on purpose (a WireGuard server, a hotspot), list their interface in
+`guard.forward_allow_from` and run `sudo proxyctl guard try`. See
+[guard.md](guard.md#what-it-does).
+
 ## After a reboot the kill switch is gone
 
 Only kept rules come back: run `sudo proxyctl guard keep` during a trial. An enabled

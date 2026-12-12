@@ -57,6 +57,10 @@ class SettingsTest(unittest.TestCase):
             "[proxy]\nprot = 1": "proxy.prot",
             "[guard]\nkill_switch = 1": "guard.kill_switch",
             '[guard]\ndirect_allow = ["nope"]': "guard.direct_allow",
+            '[guard]\nforward_allow_from = ["wg0; accept"]': "guard.forward_allow_from",
+            '[guard]\nforward_allow_from = ["a-name-that-is-too-long"]':
+                "guard.forward_allow_from",
+            '[guard]\nforward_allow_from = ["w*g"]': "guard.forward_allow_from",
             "[guard]\ntrial_seconds = 5": "guard.trial_seconds",
             '[dns]\nnetwork_servers = ["x"]': "dns.network_servers",
             '[dns]\nresolver = [{ name = "proxy", servers = ["192.0.2.1"] }]': "dns.resolver[1]",

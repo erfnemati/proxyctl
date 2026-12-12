@@ -101,6 +101,50 @@ class GoldenTest(unittest.TestCase):
         self.assertEqual(p.marks, [51821, 51822])
         self.assertEqual(p.dns_targets, ["192.0.2.1", "2001:db8::53"])
 
+    def forward_rules(self, config, **kw):
+        p = gplan.build(policy(config), env(**kw))
+        text = render_files(p, GUARD_DIR)["ruleset.nft"]
+        return [ln.split(" forward ", 1)[1] for ln in text.splitlines()
+                if ln.startswith("add rule inet proxyctl forward ")]
+
+    def test_all_holds_forwarded_traffic_from_every_interface(self):
+        # VMs on virbr0 or any other bridge are held like containers; no interface names
+        rules = self.forward_rules(CONFIG_ALL)
+        self.assertEqual(rules[0], "ct state established,related accept")
+        self.assertEqual(rules[-1], "jump block")
+        self.assertFalse(any("iifname" in r for r in rules), rules)
+        # what must still pass comes before the block: replies, the local network, direct_allow
+        accepts = rules[:-1]
+        self.assertTrue(all(r.endswith(" accept") for r in accepts), accepts)
+        self.assertTrue(any("10.0.0.0/8" in r and "192.168.0.0/16" in r for r in accepts))
+        self.assertTrue(any("fc00::/7" in r for r in accepts))
+        self.assertTrue(any("203.0.113.5" in r for r in accepts))
+
+    def test_forward_allow_from(self):
+        cfg = CONFIG_ALL.replace("[dns]", 'forward_allow_from = ["wg0", "hotspot*"]\n[dns]')
+        rules = self.forward_rules(cfg)
+        self.assertEqual(rules[:3], ["ct state established,related accept",
+                                     'iifname "wg0" accept', 'iifname "hotspot*" accept'])
+        self.assertEqual(rules[-1], "jump block")
+        # domains mode: those interfaces pass before the kill list
+        cfg = CONFIG_DOMAINS.replace("[dns]", 'forward_allow_from = ["wg0"]\n[dns]')
+        rules = self.forward_rules(cfg)
+        self.assertEqual(rules[0], 'iifname "wg0" accept')
+        self.assertIn("ip daddr @kill4 jump block", rules)
+        # nothing forwarded is filtered without block_forward
+        cfg = cfg.replace("[guard]", "[guard]\nblock_forward = false")
+        self.assertEqual(self.forward_rules(cfg), [])
+        self.assertEqual(self.forward_rules(CONFIG_ALL.replace(
+            "[guard]", "[guard]\nblock_forward = false")), [])
+
+    def test_forward_allow_from_keeps_old_digests(self):
+        # a policy kept before forward_allow_from existed has the same digest as today's
+        a = policy(CONFIG_ALL)
+        self.assertNotIn("forward_allow_from", a)
+        b = policy(CONFIG_ALL.replace("[dns]", 'forward_allow_from = ["wg0"]\n[dns]'))
+        self.assertEqual(b["forward_allow_from"], ["wg0"])
+        self.assertNotEqual(gplan.digest(a), gplan.digest(b))
+
     def test_which(self):
         p = gplan.build(policy(CONFIG_DOMAINS), env())
         cases = {

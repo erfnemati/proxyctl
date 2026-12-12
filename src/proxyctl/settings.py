@@ -50,6 +50,7 @@ class GuardSettings:
     allow_groups: list = field(default_factory=list)
     direct_allow: list = field(default_factory=list)
     block_forward: bool = True
+    forward_allow_from: list = field(default_factory=list)    # interface names; "wg*" a prefix
     external_configs: list = field(default_factory=list)
     trial_seconds: int = 120
     wireguard: WireGuardSettings = field(default_factory=WireGuardSettings)
@@ -129,6 +130,7 @@ class Settings:
 _PLAIN = re.compile(r"[\w.:/*\[\]-]+")
 _GIT_HOST = re.compile(r"(https?://[\w.\[\]:-]+/?|[\w.-]+)")
 _PLAIN_URL = re.compile(r"[\w.:/?=&~+@\[\]-]*[\w/\]]")
+_IFNAME = re.compile(r"[A-Za-z0-9_.-]{1,15}\*?")     # Linux allows 15 characters; "*" a prefix
 
 
 def _take(table, key, kind, where, default):
@@ -258,7 +260,8 @@ def from_dict(d):
 
     g = _take(d, "guard", dict, "", {})
     _no_extra(g, ("kill_switch", "allow_users", "allow_groups", "direct_allow", "block_forward",
-                  "external_configs", "trial_seconds", "wireguard"), "guard")
+                  "forward_allow_from", "external_configs", "trial_seconds", "wireguard"),
+              "guard")
     gs = s.guard
     gs.kill_switch = _choice(_take(g, "kill_switch", str, "guard", gs.kill_switch), KILL_SWITCH,
                              "guard.kill_switch")
@@ -267,6 +270,12 @@ def from_dict(d):
     gs.direct_allow = _cidrs(_take(g, "direct_allow", list, "guard", gs.direct_allow),
                              "guard.direct_allow")
     gs.block_forward = _take(g, "block_forward", bool, "guard", gs.block_forward)
+    gs.forward_allow_from = _strings(_take(g, "forward_allow_from", list, "guard",
+                                           gs.forward_allow_from), "guard.forward_allow_from")
+    for x in gs.forward_allow_from:     # written into the nft rules as a quoted name
+        if not _IFNAME.fullmatch(x):
+            raise BadConfig(f"guard.forward_allow_from: '{x}' is not an interface name (up to 15 "
+                            "letters, digits, '_', '.', '-', and an optional '*' at the end)")
     gs.trial_seconds = _take(g, "trial_seconds", int, "guard", gs.trial_seconds)
     if not 30 <= gs.trial_seconds <= 3600:
         raise BadConfig("guard.trial_seconds must be from 30 to 3600")

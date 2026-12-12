@@ -95,7 +95,9 @@ against its SHA-256). The build is the only step that needs the internet; it use
 `--network host` so a local proxy in `HTTP_PROXY`/`HTTPS_PROXY` works. The test runs two
 containers on an internal network `198.51.100.0/24` with no internet: `upstream.py` (an Xray
 server, web, subscription and release server, geo files, a DoH server for `doh.test` with a CA
-made at start, a git repository and an sshd) and the client, which runs `client_test.py`,
+made at start, a git repository and an sshd), the guest (`guest.py`, routes the upstream's
+address through the client like a VM behind its host, for the forward checks; the client runs
+with `ip_forward=1` and masquerades it) and the client, which runs `client_test.py`,
 `tools_test.py`, `init_test.py`, `guard_test.py`, `v2rayn_test.py` and `external_test.py` as
 root, in that order (`TESTS="client guard"` runs only some; all need `client` first).
 `package_test.py` runs in a fresh client container of its own (`TESTS=package` alone works):
@@ -105,7 +107,7 @@ leaves them out) and gives maintainer scripts the stand-ins through `apt-get -o 
 `xray.service`, the guard stand-in on with its table and DNS, old tool files), installs the
 package and migrates it several ways; it takes a few minutes (one trial runs out on its own). The image is rebuilt when the Dockerfile or a stand-in changes
 (label `proxyctl.inputs`). `KEEP=1` leaves the containers up for poking at them; remove them
-with `docker rm -f proxyctl-test-client proxyctl-test-upstream` and
+with `docker rm -f proxyctl-test-client proxyctl-test-upstream proxyctl-test-guest` and
 `docker network rm proxyctl-test-net`.
 
 `make test` runs the CLI only under a temporary `--root` with a fake platform, except
@@ -269,6 +271,11 @@ Guard, external mode and v2rayN (steps 6 to 9):
   `off`/`disable` also with a broken `state.json`.
 - `all` mode refuses to start when no allowed user or group exists, so it cannot cut off
   everything. In managed mode the core's user is always allowed.
+- `block_forward` in `all` mode holds new forwarded connections from every interface (the plan's
+  "containers and VMs are held"; the old script and 0.1.0 matched only `docker*` and `br-*`).
+  `guard.forward_allow_from` (interface names, `*` suffix) opts routed interfaces out, in both
+  modes; it is in the policy only when set, so older kept policies keep their digest. `migrate
+  plan` lists the change as known. Real bridges, libvirt and `br_netfilter` are not verified.
 - In the container, Docker's DNS (127.0.0.11) answers only names with a dot through dnsmasq,
   so the test uses `NAME.proxyctl-test-net` and a `network` DNS rule for that domain.
 - `guard wrap` writes `~/.local/share/applications/v2rayN.desktop` (a copy of the system entry

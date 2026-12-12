@@ -17,6 +17,22 @@ Two modes, set by `guard.kill_switch` in [config.toml](config.md):
 The "proxy's user or group" is the core's own user `_proxyctl` when proxyctl runs the core,
 plus `guard.allow_users` and `guard.allow_groups`.
 
+Traffic this machine forwards for others (containers, virtual machines, anything it routes) is
+held to the same rules while `guard.block_forward` is on, the default. In `domains` mode the
+kill list is closed to it. In `all` mode every new forwarded connection to the internet is
+blocked, whatever interface it comes in on (`docker0`, `virbr0`, any bridge or tunnel); replies,
+the local network's ranges and `direct_allow` pass. Containers and VMs have no user that could
+be allowed, so in `all` mode they reach the internet only through the proxy.
+
+If this machine routes for other machines whose traffic should pass, for example as a WireGuard
+server (`wg0`) or a shared hotspot connection, list those interfaces in
+`guard.forward_allow_from`: forwarded traffic that comes in on them is left alone in both modes.
+A name ending in `*` matches every interface starting with it (`"wg*"`). This is a trade-off:
+those machines then go out directly, past the kill switch.
+
+    [guard]
+    forward_allow_from = ["wg0"]
+
 The kill list is empty at first. In `domains` mode, fill it:
 
     sudo proxyctl guard kill add geosite:openai domain:example.org 198.51.100.0/24
@@ -53,13 +69,19 @@ Know these before you rely on it.
   proxy's user or group in `allow_users` or `allow_groups`.
 - **Open connections.** In `all` mode, connections that were already open stay open. Restart
   programs, or reboot, after turning it on.
-- **Virtual machines in `all` mode.** Forwarded traffic is blocked only when it comes from an
-  interface named `docker*` or `br-*`. A virtual machine on another bridge (for example
-  `virbr0`), and some other container tools, are not held. In `domains` mode the kill list
-  covers all forwarded traffic.
+- **Bridged virtual machines.** A VM bridged straight onto your network (its own address
+  from your router, on a bridge that also holds the network card) is not routed by this
+  machine. Guard sees its traffic only when the kernel passes bridged traffic through the
+  firewall (the `br_netfilter` module, which Docker loads). VMs behind NAT (libvirt's default
+  `virbr0`, Docker, Podman, LXC) are routed and held.
+- **Forwarded incoming connections in `all` mode.** A new connection from the internet to a
+  container or VM with a public address (routed IPv6, for example) is blocked like an outgoing
+  one. Port forwards to private addresses (Docker's `-p`) pass. List the interface it comes in
+  on in `guard.forward_allow_from` if you need it.
 - **The proxy carries TCP only.** In `all` mode, things that need UDP (QUIC, many games and
   calls) do not work.
-- **Incoming connections are never filtered.** This is not an inbound firewall.
+- **Incoming connections to this machine are never filtered.** This is not an inbound
+  firewall.
 - **The network sees your proxy server's name** when it is looked up.
 - **Any local user can use the proxy** on `127.0.0.1`.
 - **Root can undo it.** It protects against leaks by mistake, not against a program with root.
