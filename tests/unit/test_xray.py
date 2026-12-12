@@ -12,7 +12,6 @@ from proxyctl.cores.base import CoreError
 from proxyctl.cores.xray import matcher
 from proxyctl.model import Connection, Endpoint, Origin, Route, State, new_name
 from proxyctl.platform import Paths
-
 from tests.unit.test_links import FIXTURES, fixture_links
 
 # The old script always sent these two direct; proxyctl has them as explicit --always routes.

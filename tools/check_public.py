@@ -30,8 +30,8 @@ ALLOWED_HOSTS = {  # public-ok
     "www.debian.org", "keepachangelog.com", "semver.org", "opensource.org", "docs.astral.sh",
     "localhost",
 }
-ALLOWED_SUFFIXES = (".example.com", ".example.org", ".example.net", ".example", ".test",  # public-ok
-                    ".invalid", ".localhost", ".local", ".lan", ".internal")
+ALLOWED_SUFFIXES = (".example.com", ".example.org", ".example.net",  # public-ok
+                    ".example", ".test", ".invalid", ".localhost", ".local", ".lan", ".internal")
 RESERVED = {"example.com", "example.org", "example.net"}  # public-ok
 PUBLIC_IPS = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112",  # public-ok
               "0.0.0.0", "255.255.255.255"}
@@ -41,7 +41,7 @@ SKIP_SUFFIXES = (".png", ".jpg", ".gif", ".ico", ".zip", ".gz", ".dat", ".db", "
 IPV4 = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?:/(\d{1,2}))?(?![\w.]*\d)")
 EMAIL = re.compile(r"[\w.+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://(?:[^/\s@'\"`<>]*@)?(\[[0-9a-fA-F:]+\]|[^/:\s'\"`<>?#)\]]+)")
-UUID = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+UUID = re.compile(r"\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b")
 
 
 def host_ok(host):

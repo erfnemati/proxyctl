@@ -2,8 +2,17 @@ import json
 import os
 import unittest
 
-from proxyctl.model import (Connection, Endpoint, Invalid, Origin, Route, State, name_ok,
-                            new_name, slug)
+from proxyctl.model import (
+    Connection,
+    Endpoint,
+    Invalid,
+    Origin,
+    Route,
+    State,
+    name_ok,
+    new_name,
+    slug,
+)
 
 FIXTURES = os.path.join(os.path.dirname(os.path.dirname(__file__)), "fixtures")
 

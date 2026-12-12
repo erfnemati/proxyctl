@@ -9,7 +9,6 @@ from unittest import mock
 from proxyctl import store as store_mod
 from proxyctl.model import State
 from proxyctl.store import Store, StoreError
-
 from tests.unit.test_model import load_fixture
 
 

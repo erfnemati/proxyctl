@@ -1,7 +1,6 @@
 """route list|add|remove|move and pin list|add|remove."""
 from proxyctl import match
-from proxyctl.cli.common import (Fail, add_parser, change, fit, load_state, resolve, route_text,
-                                 wrap)
+from proxyctl.cli.common import Fail, add_parser, change, fit, load_state, resolve, route_text, wrap
 from proxyctl.model import Route
 
 

@@ -83,7 +83,7 @@ class Store:
     def save(self, state):
         """Write atomically with mode 0600. Keeps the pre-upgrade file once, as .v<N>."""
         d = os.path.dirname(os.path.abspath(self.path))
-        os.makedirs(d, mode=0o700, exist_ok=True)
+        os.makedirs(d, mode=0o755, exist_ok=True)  # the core reads its files below
         old = self._loaded_version
         if old is not None and old < SCHEMA_VERSION and os.path.exists(self.path):
             keep = f"{self.path}.v{old}"

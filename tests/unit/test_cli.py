@@ -8,7 +8,6 @@ import unittest
 from proxyctl import cores, settings
 from proxyctl.cli import build_parser, main
 from proxyctl.platform import Paths
-
 from tests.unit.test_links import FIXTURES, fixture_links
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

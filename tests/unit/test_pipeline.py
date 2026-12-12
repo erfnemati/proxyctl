@@ -6,7 +6,6 @@ from unittest import mock
 
 from proxyctl import pipeline
 from proxyctl.pipeline import ApplyError
-
 from tests.unit.fakes import make_context
 from tests.unit.test_xray import state_from_links
 

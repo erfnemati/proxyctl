@@ -4,8 +4,22 @@ import os
 import sys
 
 from proxyctl import links
-from proxyctl.cli.common import (Fail, add_parser, change, cols, fit, groups, in_use, kind, load_state,
-                                 numbered, resolve, route_text, test_text, warn_dangling)
+from proxyctl.cli.common import (
+    Fail,
+    add_parser,
+    change,
+    cols,
+    fit,
+    groups,
+    in_use,
+    kind,
+    load_state,
+    numbered,
+    resolve,
+    route_text,
+    test_text,
+    warn_dangling,
+)
 from proxyctl.cli.status import header
 from proxyctl.model import Connection, Origin, new_name
 from proxyctl.sources.coreconfig import ConfigError, outbounds_for
