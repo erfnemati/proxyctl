@@ -25,7 +25,16 @@ import sqlite3
 import tempfile
 from dataclasses import dataclass, field
 
-from proxyctl.model import Connection, Endpoint, Origin, Source, Subscription, name_ok, new_name, slug
+from proxyctl.model import (
+    Connection,
+    Endpoint,
+    Origin,
+    Source,
+    Subscription,
+    name_ok,
+    new_name,
+    slug,
+)
 
 KIND = "v2rayn"
 DB_REL = ".local/share/v2rayN/guiConfigs/guiNDB.db"

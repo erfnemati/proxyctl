@@ -400,8 +400,8 @@ def turn_on(ctx, policy, state, no_trial=False, seconds=None):
     p, files = prepare(ctx, policy, state)
     k = kept(ctx.paths)
     if not no_trial and (k is None or settings_digest(k) != settings_digest(policy)):
-        lines, warnings = start_trial(ctx, policy, state, seconds or ctx.settings.guard.trial_seconds,
-                                      prepared=(p, files))
+        seconds = seconds or ctx.settings.guard.trial_seconds
+        lines, warnings = start_trial(ctx, policy, state, seconds, prepared=(p, files))
         why = "these guard settings were never kept" if k else "guard was never kept"
         return [f"{why}, so this is a trial."] + lines, warnings
     check_files(ctx, files)
@@ -559,10 +559,10 @@ def refresh(ctx, state):
     return ["guard refreshed"], p.notes + warnings
 
 
-def apply_rules(ctx, state):
+def apply_rules(ctx, state, check_only=False):
     """After a DNS rule or kill entry changed: when guard is on, apply the new lists at once
     (they are kept unless a trial runs). Raises GuardError and changes nothing on failure.
-    Returns lines to print."""
+    Returns lines to print. With check_only, only raise if the new lists would be refused."""
     a = applied(ctx.paths)
     if not a or a.get("policy") is None:
         return []
@@ -571,6 +571,8 @@ def apply_rules(ctx, state):
     policy["kill"] = list(state.kill)
     p, files = prepare(ctx, policy, state)
     check_files(ctx, files)
+    if check_only:
+        return []
     with locked(ctx.paths):
         warnings = activate(ctx, policy, files, p)
         if trial(ctx.paths) is None:

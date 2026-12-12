@@ -173,7 +173,10 @@ def change(ctx, out, fn, force_restart=False):
 
 def load_state(ctx):
     with ctx.store.locked():
-        return ctx.store.load()
+        state = ctx.store.load()
+    if state.connections and not os.path.exists(ctx.paths.names):
+        pipeline.write_names(ctx, state)     # /run is empty after a boot
+    return state
 
 
 # ---------- connections: order, numbers, lookups ----------

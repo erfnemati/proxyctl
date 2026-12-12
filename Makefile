@@ -2,11 +2,12 @@
 PYTHON ?= python3
 export PYTHONPATH := $(CURDIR)/src
 
-.PHONY: help test lint check-public test-container container-clean hooks clean
+.PHONY: help docs test lint check-public test-container container-clean hooks clean
 
 help:
 	@echo "make test            unit tests (no root, no network)"
 	@echo "make lint            ruff and shellcheck, when installed"
+	@echo "make docs            docs/cli.md, man pages and completion scripts from the parser"
 	@echo "make check-public    look for private values in tracked files"
 	@echo "make test-container  runtime tests in Docker against a fake upstream"
 	@echo "make hooks           install the pre-commit hook (check-public)"
@@ -17,6 +18,9 @@ test:
 lint:
 	@if command -v ruff >/dev/null; then ruff check src tests tools; else echo "ruff not installed, skipped"; fi
 	@if command -v shellcheck >/dev/null; then shellcheck tools/pre-commit tests/container/*.sh; else echo "shellcheck not installed, skipped"; fi
+
+docs:
+	$(PYTHON) tools/gen_docs.py
 
 check-public:
 	$(PYTHON) tools/check_public.py

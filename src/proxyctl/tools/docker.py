@@ -38,7 +38,8 @@ class Docker(Tool):
     def turn_on(self):
         changed = put(self.dropin, f"""# proxyctl: image pulls go through the local proxy.
 [Service]
-Environment="HTTP_PROXY={self.url}" "HTTPS_PROXY={self.url}" "NO_PROXY={no_proxy(self.ctx.settings)}"
+Environment="HTTP_PROXY={self.url}" "HTTPS_PROXY={self.url}" \
+"NO_PROXY={no_proxy(self.ctx.settings)}"
 """)
         self._restart(changed)
         return ON

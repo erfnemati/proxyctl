@@ -2,7 +2,7 @@
 import os
 import urllib.parse
 
-from proxyctl.tools.base import OFF, ON, Proof, Tool, ToolError, drop, proxy_address, put
+from proxyctl.tools.base import OFF, Proof, Tool, ToolError, drop, proxy_address, put
 from proxyctl.tools.git import url_of
 
 CONF = "etc/ssh/ssh_config.d/proxyctl.conf"

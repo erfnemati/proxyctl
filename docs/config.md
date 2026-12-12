@@ -39,6 +39,12 @@ list, geo sources) is not here but in `/var/lib/proxyctl/state.json`, written on
 |---|---|---|
 | `git_hosts` | `["github.com", "gitlab.com"]` | hosts `tools on git` sends through the proxy (a host name, or an `http(s)://` URL) and `tools on ssh` covers |
 
+## `[completion]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `names` | `true` | keep the connection names (nothing else) in `/run/proxyctl/names`, readable by every user, so tab completion can offer them |
+
 ## `[doctor]`
 
 The real requests `proxyctl doctor` makes. Change them when a default is not reachable from where

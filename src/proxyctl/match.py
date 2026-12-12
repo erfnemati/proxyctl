@@ -122,6 +122,14 @@ def check(texts, allowed, where=None):
     return out
 
 
+def dns_key(text):
+    """What a DNS rule claims: domain:NAME and full:NAME are the same name."""
+    m = parse(text)
+    if m.kind in (DOMAIN, FULL):
+        return ("name", m.value)
+    return (m.kind, m.source, m.value)
+
+
 def split(texts):
     """(domain matchers, address matchers) of a canonical list, order kept."""
     ms = [parse(t) for t in texts]

@@ -124,9 +124,14 @@ def ensure_unit(ctx):
 
 
 def write_names(ctx, state):
-    """Connection names for shell completion (names only)."""
+    """Connection names for shell completion (names only, readable by everyone; turned off with
+    completion.names = false)."""
     with contextlib.suppress(OSError):
+        if not ctx.settings.completion.names:
+            os.unlink(ctx.paths.names)
+            return
         os.makedirs(ctx.paths.run, exist_ok=True)
+        os.chmod(ctx.paths.run, 0o755)
         tmp = ctx.paths.names + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write("".join(n + "\n" for n in state.names()))

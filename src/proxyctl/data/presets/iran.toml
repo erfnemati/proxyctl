@@ -1,0 +1,15 @@
+description = "Iran: Iranian sites and addresses go direct and are looked up on the network's DNS"
+
+[geo]
+source = "iran"
+geosite = "https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/download/geosite.dat"
+geoip = "https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/download/geoip.dat"
+
+[[route]]
+match = ["domain:ir", "geosite:iran:ir", "geoip:iran:ir"]
+via = "direct"
+always = true
+
+[[dns]]
+match = ["domain:ir", "geosite:iran:ir"]
+via = "network"

@@ -1,0 +1,10 @@
+description = "Any network: v2fly's geo lists, updatable, and local names asked from the network's DNS"
+
+[geo]
+source = "default"
+geosite = "https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat"
+geoip = "https://github.com/v2fly/geoip/releases/latest/download/geoip.dat"
+
+[[dns]]
+match = ["domain:lan", "domain:home.arpa", "domain:internal"]
+via = "network"

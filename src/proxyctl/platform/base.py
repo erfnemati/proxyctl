@@ -5,6 +5,7 @@ and offline bundles). `Platform` is the only way pure code reaches services, use
 (later) the firewall and resolver. Linux is the one real backend; tests use a fake.
 """
 import os
+import subprocess
 import socket
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -169,6 +170,13 @@ class Platform(ABC):
         except KeyError:
             return None
         return pw.pw_uid, pw.pw_gid, pw.pw_dir
+
+    def interactive(self, cmd):
+        """Run a program on the user's terminal (an editor); its exit status."""
+        try:
+            return subprocess.call(cmd)
+        except OSError:
+            return 127
 
     def current_user(self):
         """The user who asked: the one behind sudo, else the one running this."""

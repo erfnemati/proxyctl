@@ -234,7 +234,8 @@ def build(policy, env):
     resolvers, resolver_up = {}, {}
     for r in dns["resolver"]:
         resolvers[r["name"]] = r["servers"]
-        resolver_up[r["name"]] = not r["when_connection"] or bool(active & set(r["when_connection"]))
+        wanted = set(r["when_connection"])
+        resolver_up[r["name"]] = not wanted or bool(active & wanted)
 
     p = GuardPlan(kill_switch=ks, block_forward=policy["block_forward"], listen6=env.ipv6_lo,
                   proxy=f"{policy['proxy']['address']}:{policy['proxy']['port']}",

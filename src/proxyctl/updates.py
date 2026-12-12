@@ -184,7 +184,27 @@ def _get_geo(ctx, kind, where, old, force):
     return data, GeoFile(where, version or sha[:12], sha)
 
 
-def install_geo(ctx, state, source, wanted, force=False):
+def _require(ctx, source, data, require):
+    """Refuse geo files that lack a category the rules about to be added name."""
+    for kind, needed in require.items():
+        if not needed:
+            continue
+        blob = data.get(kind)
+        try:
+            if blob is None:
+                have = set(geo.categories(os.path.join(ctx.paths.geo,
+                                                       geo.file_name(kind, source))))
+            else:
+                have = {c.lower() for c, _ in geo.entries(memoryview(blob))}
+        except geo.GeoError:
+            raise geo.GeoError(f"geo {source}: there is no usable {kind} file") from None
+        missing = [n for n in needed if n.lower() not in have]
+        if missing:
+            raise geo.GeoError(f"the {kind} file of {source} has no category "
+                               f"{', '.join(missing)}; not installing it")
+
+
+def install_geo(ctx, state, source, wanted, force=False, require=None):
     """Install or update a geo source. `wanted` maps "geosite"/"geoip" to a URL or a file.
     Returns verdict lines. The new files are tested with the current config before the swap."""
     old = state.geo.get(source) or GeoSource()
@@ -196,6 +216,7 @@ def install_geo(ctx, state, source, wanted, force=False):
         setattr(new, kind, gf)
         if d is not None:
             data[kind] = d
+    _require(ctx, source, data, require or {})
     if not data:
         state.geo[source] = new
         return [f"geo {source}: up to date"]

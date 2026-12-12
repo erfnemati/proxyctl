@@ -1,0 +1,14 @@
+description = "Kill list of AI services (Anthropic, OpenAI, Google's AI, xAI): with guard on, only the proxy may reach them"
+
+kill = [
+  "domain:anthropic.com", "domain:claude.ai", "domain:claude.com", "domain:claudeusercontent.com",
+  "domain:openai.com", "domain:chatgpt.com", "domain:oaistatic.com", "domain:oaiusercontent.com", "domain:sora.com",
+  "domain:gemini.google.com", "domain:aistudio.google.com", "domain:generativelanguage.googleapis.com",
+  "domain:cloudcode-pa.googleapis.com", "domain:alkalimakersuite-pa.clients6.google.com",
+  "domain:deepmind.google", "domain:deepmind.com", "domain:notebooklm.google", "domain:notebooklm.google.com",
+  "domain:x.ai", "domain:grok.com",
+  # Anthropic's published inbound ranges (platform.claude.com/docs/en/api/ip-addresses)
+  "160.79.104.0/23",  # public-ok
+  "153.61.224.0/22",  # public-ok
+  "2607:6bc0::/48",
+]

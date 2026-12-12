@@ -7,10 +7,22 @@ import sys
 import traceback
 
 from proxyctl import __version__
-from proxyctl.cli import common, conn, guard, maint, route, source, status, tools
+from proxyctl.cli import (
+    admin,
+    common,
+    completion,
+    conn,
+    guard,
+    maint,
+    route,
+    source,
+    status,
+    tools,
+)
 from proxyctl.cli.common import SAFE_ERRORS, HelpFormatter, Out, make_context
+from proxyctl.presets import PresetError
 
-MODULES = [status, conn, route, maint, source, guard, tools]
+MODULES = [status, conn, route, maint, source, guard, tools, admin, completion]
 
 
 def cmd_version(ctx, args, out):
@@ -22,7 +34,8 @@ def build_parser():
         prog="proxyctl", formatter_class=HelpFormatter,
         description="Run a local proxy core (Xray), manage its connections, routes and pinned "
         "ports, and keep this machine's traffic on it.",
-        epilog="examples:\n  sudo proxyctl add 'vless://...#de-1'\n  sudo proxyctl use auto\n"
+        epilog="examples:\n  sudo proxyctl init --preset generic\n"
+        "  sudo proxyctl add 'vless://...#de-1'\n  sudo proxyctl use auto\n"
         "  sudo proxyctl route add geosite:openai --via de-1\n\n"
         "Run 'proxyctl COMMAND --help' for each command's options and examples.")
     ap.add_argument("--version", action="version", version=f"proxyctl {__version__}")
@@ -52,11 +65,14 @@ def main(argv=None):
     if args.fn is cmd_version:
         cmd_version(None, args, out)
         return 0
+    if getattr(args, "no_context", False):
+        args.fn(None, args, out)
+        return 0
     try:
         ctx = make_context(args, out)
         args.fn(ctx, args, out)
         return 0
-    except SAFE_ERRORS as e:
+    except (*SAFE_ERRORS, PresetError) as e:
         out.warn(str(e))
         return 1
     except KeyboardInterrupt:

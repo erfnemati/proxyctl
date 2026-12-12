@@ -1,0 +1,15 @@
+description = "China: mainland sites and addresses go direct and are looked up on the network's DNS (a long DNS list)"
+
+[geo]
+source = "china"
+geosite = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
+geoip = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
+
+[[route]]
+match = ["domain:cn", "geosite:china:cn", "geoip:china:cn"]
+via = "direct"
+always = true
+
+[[dns]]
+match = ["domain:cn", "geosite:china:cn"]
+via = "network"

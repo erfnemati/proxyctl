@@ -60,7 +60,8 @@ try:
     if u.scheme == 'https':
         s = ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname)
     path = (u.path or '/') + ('?' + u.query if u.query else '')
-    s.sendall(f'GET {path} HTTP/1.1\\r\\nHost: {u.netloc}\\r\\nConnection: close\\r\\n\\r\\n'.encode())
+    head = f'GET {path} HTTP/1.1\\r\\nHost: {u.netloc}\\r\\nConnection: close\\r\\n\\r\\n'
+    s.sendall(head.encode())
     line = b''
     while not line.endswith(b'\\n'):
         line += exact(s, 1)

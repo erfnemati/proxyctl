@@ -250,13 +250,6 @@ def _number(text, count, what):
     return int(text) - 1
 
 
-def _dns_key(text):
-    m = match.parse(text)
-    if m.kind in (match.DOMAIN, match.FULL):
-        return ("name", m.value)
-    return (m.kind, m.source, m.value)
-
-
 def show_kill(state, out):
     if out.as_json:
         out.json([{"number": i, "match": m} for i, m in enumerate(state.kill, 1)])
@@ -322,10 +315,10 @@ def cmd_dns_add(ctx, args, out):
                    f"({', '.join(ctx.settings.dns.resolver_names()) or 'none there'})")
 
     def fn(state):
-        taken = {_dns_key(m): i for i, r in enumerate(state.dns, 1) for m in r.match}
+        taken = {match.dns_key(m): i for i, r in enumerate(state.dns, 1) for m in r.match}
         for m in ms:
-            if _dns_key(m) in taken:
-                raise Fail(f"{m}: DNS rule {taken[_dns_key(m)]} already names it (remove that "
+            if match.dns_key(m) in taken:
+                raise Fail(f"{m}: DNS rule {taken[match.dns_key(m)]} already names it (remove that "
                            "one first)")
         state.dns.append(DnsRule(ms, via))
         kill = {match.parse(k).value for k in state.kill

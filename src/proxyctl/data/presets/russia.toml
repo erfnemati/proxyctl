@@ -1,0 +1,15 @@
+description = "Russia: Russian sites and addresses go direct and are looked up on the network's DNS (the geosite file is about 90 MB)"
+
+[geo]
+source = "russia"
+geosite = "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat"
+geoip = "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat"
+
+[[route]]
+match = ["geosite:russia:category-ru", "geosite:russia:ru-available-only-inside", "geoip:russia:ru"]
+via = "direct"
+always = true
+
+[[dns]]
+match = ["domain:ru", "domain:su", "domain:xn--p1ai", "geosite:russia:category-ru", "geosite:russia:ru-available-only-inside"]
+via = "network"

@@ -104,6 +104,11 @@ class DoctorSettings:
 
 
 @dataclass
+class CompletionSettings:
+    names: bool = True
+
+
+@dataclass
 class Settings:
     mode: str = "managed"
     core: CoreSettings = field(default_factory=CoreSettings)
@@ -112,6 +117,7 @@ class Settings:
     dns: DnsSettings = field(default_factory=DnsSettings)
     tools: ToolSettings = field(default_factory=ToolSettings)
     doctor: DoctorSettings = field(default_factory=DoctorSettings)
+    completion: CompletionSettings = field(default_factory=CompletionSettings)
 
     @property
     def managed(self):
@@ -194,7 +200,8 @@ def _url(v, name):
 
 def from_dict(d):
     """Settings from a parsed TOML document (a dict)."""
-    _no_extra(d, ("mode", "core", "proxy", "guard", "dns", "tools", "doctor"), "")
+    _no_extra(d, ("mode", "core", "proxy", "guard", "dns", "tools", "doctor",
+                 "completion"), "")
     s = Settings()
     s.mode = _choice(_take(d, "mode", str, "", s.mode), MODES, "mode")
 
@@ -225,6 +232,10 @@ def from_dict(d):
     for x in s.proxy.no_proxy:   # these end up in /etc/environment, sudoers and unit files
         if not _PLAIN.fullmatch(x):
             raise BadConfig(f"proxy.no_proxy: '{x}' is not a host name, address or CIDR")
+
+    comp = _take(d, "completion", dict, "", {})
+    _no_extra(comp, ("names",), "completion")
+    s.completion.names = _take(comp, "names", bool, "completion", s.completion.names)
 
     t = _take(d, "tools", dict, "", {})
     _no_extra(t, ("git_hosts",), "tools")

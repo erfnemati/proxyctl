@@ -13,6 +13,9 @@ no_proxy = ["localhost", "127.0.0.1", "::1", ".local"]    # the private ranges a
 [tools]
 git_hosts = ["github.com", "gitlab.com"]    # hosts git (and ssh) reach through the proxy
 
+[completion]
+names = true                    # connection names for tab completion, readable by every user
+
 # The requests `proxyctl doctor` makes are in [doctor]; the defaults are listed in docs/config.md.
 
 [guard]

@@ -20,7 +20,7 @@ class Apt(Tool):
         return self._file_state(self.conf, f'"{self.url}"')
 
     def turn_on(self):
-        put(self.conf, f"""// proxyctl: apt goes through the local proxy (undo: proxyctl tools off apt)
+        put(self.conf, f"""// proxyctl: apt goes through the proxy (undo: proxyctl tools off apt)
 Acquire::http::Proxy "{self.url}";
 Acquire::https::Proxy "{self.url}";
 Acquire::Retries "3";
