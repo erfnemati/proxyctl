@@ -1468,6 +1468,84 @@ proxyctl bundle apply FILE
 |---|---|
 | `FILE` |  |
 
+## proxyctl migrate
+
+For machines set up with the earlier scripts (an Xray manager under /usr/local, a guard script with /etc/netguard and a tools script). `plan` changes nothing; `run` switches over as a trial that goes back by itself unless kept; `rollback` goes back until `finish`. Until the old script is moved aside, call this proxyctl as /usr/bin/proxyctl.
+
+```
+proxyctl migrate ACTION ...
+```
+
+| Action | |
+|---|---|
+| `plan` | read the old setup, stage the new files and compare; changes nothing |
+| `run` | switch over, as a trial that goes back by itself unless kept |
+| `keep` | end the trial: stay on proxyctl |
+| `rollback` | back to the old setup (until finish) |
+| `finish` | delete the old files and the backup's copies (no way back) |
+| `status` | where a migration stands |
+
+Examples:
+
+```
+sudo /usr/bin/proxyctl migrate plan
+sudo /usr/bin/proxyctl migrate run
+sudo proxyctl migrate keep
+sudo proxyctl migrate finish
+```
+
+### proxyctl migrate plan
+
+Read the old setup, stage the new files and compare; changes nothing
+
+```
+proxyctl migrate plan
+```
+
+### proxyctl migrate run
+
+Switch over, as a trial that goes back by itself unless kept
+
+```
+proxyctl migrate run [--trial SECONDS]
+```
+
+| Argument | Meaning |
+|---|---|
+| `--trial SECONDS` | how long to wait for `migrate keep` (60 to 3600, default 300) |
+
+### proxyctl migrate keep
+
+End the trial: stay on proxyctl
+
+```
+proxyctl migrate keep
+```
+
+### proxyctl migrate rollback
+
+Back to the old setup (until finish)
+
+```
+proxyctl migrate rollback
+```
+
+### proxyctl migrate finish
+
+Delete the old files and the backup's copies (no way back)
+
+```
+proxyctl migrate finish
+```
+
+### proxyctl migrate status
+
+Where a migration stands
+
+```
+proxyctl migrate status
+```
+
 ## proxyctl completion
 
 Print the completion script for bash, zsh or fish. The package installs them; this is for a shell that does not have them yet.

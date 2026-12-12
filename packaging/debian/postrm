@@ -16,7 +16,7 @@ case "$1" in
     keep=""
     for f in /var/lib/proxyctl/migrate/*/run.json; do
       [ -f "$f" ] || continue
-      if grep -Eq '"phase": "(trial|kept|failed)"' "$f"; then keep=1; fi
+      if grep -Eq '"phase": "(running|trial|kept|failed)"' "$f"; then keep=1; fi
     done
     if [ -n "$keep" ]; then
       mkdir -p /var/lib/proxyctl-migrate-backup

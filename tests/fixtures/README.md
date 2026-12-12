@@ -11,3 +11,7 @@ patterned placeholders.
   kept as golden files: `tests/unit/test_xray.py` renders the same inputs with the new code and
   expects identical output. The old script sent `geoip:ir` and `geosite:ir` direct by itself;
   the test adds them as two `--always` routes, which is how migration maps them.
+- `legacy/netguard` and `legacy/netguard_standin.py`: a stand-in for the earlier private
+  guard script, written for these tests: the same config format (sourced by bash after a
+  defaults block of the same shape), file names, table, units and commands, and the same
+  output formats. `tests/unit/legacy_tree.py` builds a whole synthetic old install with it.

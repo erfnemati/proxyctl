@@ -25,6 +25,7 @@ import os
 import secrets
 import shlex
 import shutil
+import sys
 import time
 
 from proxyctl import guard
@@ -127,8 +128,14 @@ def settings_digest(policy):
 
 
 def command(paths):
-    """argv that runs this proxyctl again (for units and the revert timer)."""
-    cmd = [shutil.which("proxyctl") or "/usr/bin/proxyctl"]
+    """argv that runs this proxyctl again (for units and the revert timer): the program
+    running now when it is a proxyctl, since an older script of that name may come first in
+    PATH (migrate)."""
+    me = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    if os.path.basename(me) == "proxyctl" and os.path.isfile(me) and os.access(me, os.X_OK):
+        cmd = [me]
+    else:
+        cmd = [shutil.which("proxyctl") or "/usr/bin/proxyctl"]
     if paths.root != "/":
         cmd += ["--root", paths.root]
     return cmd

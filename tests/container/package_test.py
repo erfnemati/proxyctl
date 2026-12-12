@@ -101,7 +101,7 @@ def main():
     check("proxyctl from the package", sh("command -v proxyctl")[1].strip() == "/usr/bin/proxyctl")
     check("version", px("version").startswith("proxyctl "))
     check("man pages", all(sh(f"man -w {p}")[0] == 0 for p in
-                           ("proxyctl", "proxyctl-guard", "proxyctl-bundle")))
+                           ("proxyctl", "proxyctl-guard", "proxyctl-bundle", "proxyctl-migrate")))
     check("completions", all(os.path.exists(p) for p in (
         "/usr/share/bash-completion/completions/proxyctl",
         "/usr/share/zsh/vendor-completions/_proxyctl",

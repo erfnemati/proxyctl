@@ -2,7 +2,7 @@
 
 ## Status
 
-Steps 1 to 12 of `docs/plan.md` section 13 are done. Steps 13 and 14 are not started.
+Steps 1 to 13 of `docs/plan.md` section 13 are done. Steps 14 (docs, cleanup, 0.1.0) and 15 (real machines) are not started.
 
 | Step | State |
 |---|---|
@@ -18,6 +18,7 @@ Steps 1 to 12 of `docs/plan.md` section 13 are done. Steps 13 and 14 are not sta
 | 10 `tools`, `doctor` | done; unit tests with a fake platform, `tools_test.py` with real apt, git, ssh, sudo and the core's log. Docker is only faked |
 | 11 Presets, `init`, `config`, `--json`, completion, `gen_docs.py`, man pages | done; unit tests (completion in real bash, zsh and fish), `init_test.py`. The presets' real geo files were never downloaded |
 | 12 `.deb`, upgrade, removal, `bundle` | done; `tools/build_deb.py`, `packaging/debian/`, unit tests, `package_test.py` (install, upgrade with guard on, remove, purge, a clean machine from a bundle) with the stand-in systemd |
+| 13 `migrate` | done; synthetic old installs (`tests/unit/legacy_tree.py`, the guard stand-in in `tests/fixtures/legacy/`), unit tests, `migrate_test.py` (plan, run + rollback, trial running out, a new core that fails, keep, finish). Never run against a real old install |
 
 What later steps need to know, and the hooks already in place for them:
 
@@ -33,8 +34,11 @@ What later steps need to know, and the hooks already in place for them:
   version is the Python one with `~` before a pre-release (`0.1.0.dev0` -> `0.1.0~dev0`). A tag
   `vX.Y.Z` runs `.github/workflows/release.yml` (draft release with the .deb and SHA256SUMS);
   the tag must equal `proxyctl.__version__`. The control file's Maintainer is a placeholder.
-- Migration (step 13): the golden files in `tests/fixtures/xray/` show how the old built-in
-  `ir` direct rules map to two `--always` routes.
+- Migration: real machines only on the owner's word, in the order of plan section 10 (a
+  private container rehearsal with copies of the real files first). On such a machine the old
+  `/usr/local/sbin/proxyctl` comes first in root's PATH, so call `/usr/bin/proxyctl migrate
+  plan|run`. Read the whole plan output: any "unknown difference" blocks the run and needs a
+  look at the staged files in `/var/lib/proxyctl/migrate/plan/` (0700, they hold keys).
 - Every command that changes something goes through `cli.common.change()` (lock, load, change,
   `pipeline.apply`, save only on success) or `cli.maint._save_after()` (for core and geo
   installs, which restart the core themselves through `pipeline.swap_files`).
@@ -65,6 +69,10 @@ What later steps need to know, and the hooks already in place for them:
 - `sources/v2rayn.py`: snapshot, reader, import, sync, path unit texts.
 - `platform/`: `base.py` (`Paths`, `Platform`), `linux.py` (systemctl, systemd-run, nft,
   useradd).
+- `migrate/`: `legacy.py` (find and read the old files; the guard config is evaluated by bash
+  with the old script's own defaults block), `convert.py` (old files -> config.toml text and a
+  State), `compare.py` (old and new renders by meaning), `run.py` (plan, run with a journal,
+  keep, rollback, finish, status), `cli/migrate.py`.
 - `package.py` (what postinst and prerm do, through the hidden `proxyctl package-hook`),
   `bundle.py` and `cli/pkg.py` (`bundle create|apply`), `packaging/debian/` (control template,
   maintainer scripts, copyright), `tools/build_deb.py`.
@@ -90,7 +98,10 @@ made at start, a git repository and an sshd) and the client, which runs `client_
 root, in that order (`TESTS="client guard"` runs only some; all need `client` first).
 `package_test.py` runs in a fresh client container of its own (`TESTS=package` alone works):
 it removes the image's `/usr/local/bin/proxyctl`, lets dpkg install man pages (the slim image
-leaves them out) and gives maintainer scripts the stand-ins through `apt-get -o DPkg::Path=`. The image is rebuilt when the Dockerfile or a stand-in changes
+leaves them out) and gives maintainer scripts the stand-ins through `apt-get -o DPkg::Path=`.
+`migrate_test.py` also gets its own container: it builds an old install (real Xray as
+`xray.service`, the guard stand-in on with its table and DNS, old tool files), installs the
+package and migrates it several ways; it takes a few minutes (one trial runs out on its own). The image is rebuilt when the Dockerfile or a stand-in changes
 (label `proxyctl.inputs`). `KEEP=1` leaves the containers up for poking at them; remove them
 with `docker rm -f proxyctl-test-client proxyctl-test-upstream` and
 `docker network rm proxyctl-test-net`.
@@ -169,6 +180,49 @@ Packaging (step 12):
 - Not verified: real systemd (unit sandbox, `daemon-reload`, `systemd-analyze` beyond the
   container), `apt` upgrades from a real repository, lintian (not installed), other
   architectures than amd64, the release workflow (never run).
+
+Migration (step 13):
+
+- `migrate plan` stages `config.toml`, `state.json`, the core config and guard's files in
+  `/var/lib/proxyctl/migrate/plan/` and compares: the core config as JSON (paths only in the
+  report), the nft rules line by line with the table, log prefix and core uid made neutral,
+  dnsmasq by which server answers each name (also via parent names), dnscrypt-proxy by its
+  lines. The old guard's files are rendered fresh by running the old script's `render` with
+  `NETGUARD_LIB` pointing into the staging folder; if that fails, the files it wrote last are
+  used. Known differences (allowed): table name, log prefix, core user, paths, comments, one
+  kill name per line, CIDRs written out, `direct_allow` also for forwarded traffic, and names
+  of a resolver whose VPN is down going to the network's DNS (before: like names without a
+  rule). `run` refuses when anything changed since the plan (a digest of all inputs).
+- Mapping details: links are parsed again and kept as endpoints only when they give exactly
+  the stored outbound; other entries (imports, v2rayN rows, which had no link) stay raw Xray
+  outbounds. `v2rayn` / `v2rayn:GROUP` become sources `v2rayn` / `v2rayn-group` (not synced;
+  `source add --sync` later). INTERNAL_DNS entries become resolvers `internal1`, ... The old
+  core's user (from `xray.service`, default `xray`) is dropped from `allow_users`. The legacy
+  `NO_PROXY_LIST` is kept whole, so Docker's environment stays identical and Docker is not
+  restarted. The geo files become source `default` with the Iran lists' URLs when
+  `geo-version` exists. A pin to a missing connection is dropped (the old script closed it).
+- `run` order: revert timer (`proxyctl-migrate-revert`, default 300 s, `--trial`), old
+  `proxyctl` renamed to `.legacy` (it shadows `/usr/bin/proxyctl`), config, core binary copied
+  from `/usr/local/bin/xray` and geo files from `/usr/local/share/xray`, a rule letting the
+  new core's user out inserted into `inet netguard`, `xray.service` stopped and
+  `proxyctl-core` started on the same port; guard: the old `resolv.conf.orig` seeded, rules
+  checked, old DNS services stopped, new table and DNS on, kept if the old mode was `on`, the
+  old kill sets copied into the new table, then `inet netguard` deleted; NetworkManager/DHCP
+  hooks swapped (`guard setup`); tool files swapped; old units stopped and disabled; old
+  `netguard`, `use-proxy`, `check-proxy` become shims calling `proxyctl guard|tools|doctor`.
+  Every path is noted in the journal (`run.json`) before it changes, with a copy in `files/`
+  when it existed. Any failure, the timer or `migrate rollback` restore the journal newest
+  first (files on a bind mount are written in place), re-enable and start the old units, run
+  `netguard refresh` and copy the kill sets back. `finish` deletes the old files, units,
+  scripts, shims and every `files/` copy; the `xray` user stays. The revert timer is
+  transient: a reboot during the trial cancels it (status stays `trial`; roll back or keep by
+  hand). Purging the package keeps an unfinished migration's backup in
+  `/var/lib/proxyctl-migrate-backup`.
+- Not verified: a real old install (only the synthetic one and the guard stand-in, which
+  writes the old formats as read from the old script), NetworkManager and WireGuard during
+  migration, real systemd and real timers, Docker with a running daemon, Claude Code settings
+  (migrate leaves them alone: the env block already points at the same port; run `proxyctl
+  tools on claude-code --user NAME` after finish to add proxyctl's deny rules).
 
 Tools, doctor, presets (steps 10 and 11):
 

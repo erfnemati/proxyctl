@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# A stand-in for the earlier private guard script, for tests: the same config format, file
+# names, table, units and commands; written for proxyctl's tests, it only behaves alike. The
+# defaults block below has the old script's shape (proxyctl migrate reads it from there).
+set -euo pipefail
+
+CONF=${NETGUARD_CONF:-/etc/netguard/netguard.conf}
+LIB=${NETGUARD_LIB:-/var/lib/netguard}
+RUN=${NETGUARD_RUN:-/run/netguard}
+[ "$(id -u)" = 0 ] || { echo "netguard: run it as root" >&2; exit 1; }
+[ -r "$CONF" ] || { echo "netguard: no $CONF" >&2; exit 1; }
+
+# Defaults, then the machine's own values.
+PROXY=127.0.0.1:10808
+KILL_SWITCH=domains
+KILL_DOMAINS="anthropic.com claude.ai claude.com claudeusercontent.com
+  openai.com chatgpt.com oaistatic.com oaiusercontent.com sora.com
+  gemini.google.com aistudio.google.com generativelanguage.googleapis.com cloudcode-pa.googleapis.com
+  alkalimakersuite-pa.clients6.google.com deepmind.google deepmind.com notebooklm.google
+  notebooklm.google.com x.ai grok.com"
+KILL_CIDRS="160.79.104.0/23 2607:6bc0::/48"   # public-ok (Anthropic's published ranges)
+ALLOW_USERS="" ALLOW_GROUPS=""
+INTERNAL_DNS=""
+DIRECT_DOMAINS="ir lan home.arpa"
+DIRECT_GEOSITE=""
+GEOSITE_FILE=/usr/local/share/xray/geosite.dat
+OTHER_DNS=""
+IRAN_DNS=auto
+REMOTE_DNS="1.1.1.1=cloudflare-dns.com 8.8.8.8=dns.google"
+PROXY_CONFIGS=""
+WG_CONNECTIONS=""
+WG_MARK_BASE=51820
+DIRECT_ALLOW=""
+BLOCK_FORWARD=yes
+V2RAYN_USER=""
+# shellcheck source=/dev/null
+. "$CONF"
+
+export PROXY KILL_SWITCH KILL_DOMAINS KILL_CIDRS ALLOW_USERS ALLOW_GROUPS INTERNAL_DNS \
+  DIRECT_DOMAINS DIRECT_GEOSITE GEOSITE_FILE OTHER_DNS IRAN_DNS REMOTE_DNS PROXY_CONFIGS \
+  WG_CONNECTIONS WG_MARK_BASE DIRECT_ALLOW BLOCK_FORWARD V2RAYN_USER CONF LIB RUN
+exec python3 -I "${NETGUARD_HELPER:-/usr/local/lib/netguard-standin.py}" "$@"

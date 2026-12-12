@@ -24,6 +24,8 @@ class Docker(Tool):
                "Docker)")
     program = "dockerd"
     absent = "Docker is not installed"
+    # migrate: the old drop-in set the same values, so the daemon need not restart
+    keep_running = False
 
     @property
     def dropin(self):
@@ -58,6 +60,8 @@ Environment="HTTP_PROXY={self.url}" "HTTPS_PROXY={self.url}" \
         plat = self.platform
         if changed:
             plat.daemon_reload()
+        if self.keep_running and not plat.is_failed(DAEMON):
+            return
         if not ((changed and plat.is_active(DAEMON)) or plat.is_failed(DAEMON)):
             return
         self.ctx.say("restarting docker (containers without a restart policy stay stopped)")

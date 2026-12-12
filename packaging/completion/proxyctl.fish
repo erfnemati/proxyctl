@@ -4,7 +4,7 @@ function __proxyctl_cmd
     set -l cmd
     for word in (commandline -opc)[2..-1]
         switch (string join ' ' -- $cmd $word)
-            case 'status' 'apply' 'conn' 'conn list' 'conn add' 'conn remove' 'conn import-config' 'conn rename' 'conn show' 'conn export' 'list' 'add' 'remove' 'use' 'route' 'route list' 'route add' 'route remove' 'route move' 'pin' 'pin list' 'pin add' 'pin remove' 'core' 'core list' 'core install' 'core update' 'core rollback' 'geo' 'geo list' 'geo add' 'geo remove' 'geo update' 'geo search' 'sub' 'sub list' 'sub add' 'sub update' 'sub remove' 'test' 'update' 'source' 'source list' 'source import' 'source add' 'source sync' 'source remove' 'guard' 'guard status' 'guard try' 'guard keep' 'guard on' 'guard off' 'guard disable' 'guard revert' 'guard check' 'guard refresh' 'guard render' 'guard boot' 'guard setup' 'guard teardown' 'guard wrap' 'guard unwrap' 'guard kill' 'guard kill list' 'guard kill add' 'guard kill remove' 'dns' 'dns list' 'dns add' 'dns remove' 'dns which' 'tools' 'tools list' 'tools status' 'tools on' 'tools off' 'doctor' 'init' 'config' 'config show' 'config check' 'config edit' 'config path' 'preset' 'preset list' 'preset show' 'preset apply' 'bundle' 'bundle create' 'bundle apply' 'completion' 'version'
+            case 'status' 'apply' 'conn' 'conn list' 'conn add' 'conn remove' 'conn import-config' 'conn rename' 'conn show' 'conn export' 'list' 'add' 'remove' 'use' 'route' 'route list' 'route add' 'route remove' 'route move' 'pin' 'pin list' 'pin add' 'pin remove' 'core' 'core list' 'core install' 'core update' 'core rollback' 'geo' 'geo list' 'geo add' 'geo remove' 'geo update' 'geo search' 'sub' 'sub list' 'sub add' 'sub update' 'sub remove' 'test' 'update' 'source' 'source list' 'source import' 'source add' 'source sync' 'source remove' 'guard' 'guard status' 'guard try' 'guard keep' 'guard on' 'guard off' 'guard disable' 'guard revert' 'guard check' 'guard refresh' 'guard render' 'guard boot' 'guard setup' 'guard teardown' 'guard wrap' 'guard unwrap' 'guard kill' 'guard kill list' 'guard kill add' 'guard kill remove' 'dns' 'dns list' 'dns add' 'dns remove' 'dns which' 'tools' 'tools list' 'tools status' 'tools on' 'tools off' 'doctor' 'init' 'config' 'config show' 'config check' 'config edit' 'config path' 'preset' 'preset list' 'preset show' 'preset apply' 'bundle' 'bundle create' 'bundle apply' 'migrate' 'migrate plan' 'migrate run' 'migrate keep' 'migrate rollback' 'migrate finish' 'migrate status' 'completion' 'version'
                 set -a cmd $word
         end
     end
@@ -52,6 +52,7 @@ complete -c proxyctl -n "__proxyctl_at ''" -a init -d 'set up this machine: conf
 complete -c proxyctl -n "__proxyctl_at ''" -a config -d 'config.toml: show, check, edit, path'
 complete -c proxyctl -n "__proxyctl_at ''" -a preset -d 'ready-made routes, DNS rules, geo sources and kill entries'
 complete -c proxyctl -n "__proxyctl_at ''" -a bundle -d 'an offline bundle: the package, the core, geo files and optionally the connections'
+complete -c proxyctl -n "__proxyctl_at ''" -a migrate -d 'move from the earlier private proxy scripts to proxyctl'
 complete -c proxyctl -n "__proxyctl_at ''" -a completion -d 'print the tab completion script for a shell'
 complete -c proxyctl -n "__proxyctl_at ''" -a version -d 'print the version'
 complete -c proxyctl -n "__proxyctl_at 'conn'" -a list -d 'connections, numbered and grouped, without secrets'
@@ -191,4 +192,11 @@ complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l arch -x -a 'amd64 arm
 complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l with-connections -d 'also the connections, subscriptions, routes, pins, DNS rules and kill list (the file then holds keys)'
 complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l deb -r -F -d 'the package to put in (default: proxyctl_VERSION_all.deb here or in apt\'s cache)'
 complete -c proxyctl -n "__proxyctl_at 'bundle apply'" -F
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a plan -d 'read the old setup, stage the new files and compare; changes nothing'
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a run -d 'switch over, as a trial that goes back by itself unless kept'
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a keep -d 'end the trial: stay on proxyctl'
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a rollback -d 'back to the old setup (until finish)'
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a finish -d 'delete the old files and the backup\'s copies (no way back)'
+complete -c proxyctl -n "__proxyctl_at 'migrate'" -a status -d 'where a migration stands'
+complete -c proxyctl -n "__proxyctl_at 'migrate run'" -l trial -x -d 'how long to wait for `migrate keep` (60 to 3600, default 300)'
 complete -c proxyctl -n "__proxyctl_at 'completion'" -a 'bash zsh fish'

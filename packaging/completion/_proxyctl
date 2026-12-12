@@ -7,7 +7,7 @@ _proxyctl() {
     for ((i = 2; i < CURRENT; i++)); do
         word=${words[i]}
         case "$cmd $word" in
-            " status"|" apply"|" conn"|"conn list"|"conn add"|"conn remove"|"conn import-config"|"conn rename"|"conn show"|"conn export"|" list"|" add"|" remove"|" use"|" route"|"route list"|"route add"|"route remove"|"route move"|" pin"|"pin list"|"pin add"|"pin remove"|" core"|"core list"|"core install"|"core update"|"core rollback"|" geo"|"geo list"|"geo add"|"geo remove"|"geo update"|"geo search"|" sub"|"sub list"|"sub add"|"sub update"|"sub remove"|" test"|" update"|" source"|"source list"|"source import"|"source add"|"source sync"|"source remove"|" guard"|"guard status"|"guard try"|"guard keep"|"guard on"|"guard off"|"guard disable"|"guard revert"|"guard check"|"guard refresh"|"guard render"|"guard boot"|"guard setup"|"guard teardown"|"guard wrap"|"guard unwrap"|"guard kill"|"guard kill list"|"guard kill add"|"guard kill remove"|" dns"|"dns list"|"dns add"|"dns remove"|"dns which"|" tools"|"tools list"|"tools status"|"tools on"|"tools off"|" doctor"|" init"|" config"|"config show"|"config check"|"config edit"|"config path"|" preset"|"preset list"|"preset show"|"preset apply"|" bundle"|"bundle create"|"bundle apply"|" completion"|" version")
+            " status"|" apply"|" conn"|"conn list"|"conn add"|"conn remove"|"conn import-config"|"conn rename"|"conn show"|"conn export"|" list"|" add"|" remove"|" use"|" route"|"route list"|"route add"|"route remove"|"route move"|" pin"|"pin list"|"pin add"|"pin remove"|" core"|"core list"|"core install"|"core update"|"core rollback"|" geo"|"geo list"|"geo add"|"geo remove"|"geo update"|"geo search"|" sub"|"sub list"|"sub add"|"sub update"|"sub remove"|" test"|" update"|" source"|"source list"|"source import"|"source add"|"source sync"|"source remove"|" guard"|"guard status"|"guard try"|"guard keep"|"guard on"|"guard off"|"guard disable"|"guard revert"|"guard check"|"guard refresh"|"guard render"|"guard boot"|"guard setup"|"guard teardown"|"guard wrap"|"guard unwrap"|"guard kill"|"guard kill list"|"guard kill add"|"guard kill remove"|" dns"|"dns list"|"dns add"|"dns remove"|"dns which"|" tools"|"tools list"|"tools status"|"tools on"|"tools off"|" doctor"|" init"|" config"|"config show"|"config check"|"config edit"|"config path"|" preset"|"preset list"|"preset show"|"preset apply"|" bundle"|"bundle create"|"bundle apply"|" migrate"|"migrate plan"|"migrate run"|"migrate keep"|"migrate rollback"|"migrate finish"|"migrate status"|" completion"|" version")
                 cmd=${cmd:+$cmd }$word ;;
         esac
     done
@@ -15,7 +15,7 @@ _proxyctl() {
     names=(${(f)"$(cat ${PROXYCTL_NAMES:-/run/proxyctl/names} 2>/dev/null)"})
     [[ $prev == --root ]] && { _files -/; return }
     case "$cmd:$prev" in
-        "conn add:--name"|"conn import-config:--tag"|"conn import-config:--name"|"add:--name"|"route add:--at"|"sub add:--name"|"sub add:--user-agent"|"test:--timeout"|"source import:--name"|"source import:--only"|"source import:--include-types"|"source add:--name"|"source add:--only"|"source add:--include-types"|"guard wrap:--user"|"guard unwrap:--user"|"tools list:--user"|"tools status:--user"|"tools on:--user"|"tools off:--user"|"doctor:--user"|"init:--port")
+        "conn add:--name"|"conn import-config:--tag"|"conn import-config:--name"|"add:--name"|"route add:--at"|"sub add:--name"|"sub add:--user-agent"|"test:--timeout"|"source import:--name"|"source import:--only"|"source import:--include-types"|"source add:--name"|"source add:--only"|"source add:--include-types"|"guard wrap:--user"|"guard unwrap:--user"|"tools list:--user"|"tools status:--user"|"tools on:--user"|"tools off:--user"|"doctor:--user"|"init:--port"|"migrate run:--trial")
             return ;;
         "route add:--via")
             compadd -- direct block $names; return ;;
@@ -31,7 +31,7 @@ _proxyctl() {
             compadd -- amd64 arm64 armhf i386 riscv64; return ;;
     esac
     case "$cmd" in
-        "") compadd -- status apply conn list add remove use route pin core geo sub test update source guard dns tools doctor init config preset bundle completion version --help --version --root --json --quiet --verbose --no-color ;;
+        "") compadd -- status apply conn list add remove use route pin core geo sub test update source guard dns tools doctor init config preset bundle migrate completion version --help --version --root --json --quiet --verbose --no-color ;;
         "status") compadd -- --help --root --json --quiet --verbose --no-color ;;
         "apply") compadd -- --help --root --json --quiet --verbose --no-color ;;
         "conn") compadd -- list add remove import-config rename show export --help --root --json --quiet --verbose --no-color ;;
@@ -123,6 +123,13 @@ _proxyctl() {
         "bundle") compadd -- create apply --help --root --json --quiet --verbose --no-color ;;
         "bundle create") compadd -- --arch --with-connections --deb --help --root --json --quiet --verbose --no-color; [[ ${words[CURRENT]} != -* ]] && _files ;;
         "bundle apply") compadd -- --help --root --json --quiet --verbose --no-color; [[ ${words[CURRENT]} != -* ]] && _files ;;
+        "migrate") compadd -- plan run keep rollback finish status --help --root --json --quiet --verbose --no-color ;;
+        "migrate plan") compadd -- --help --root --json --quiet --verbose --no-color ;;
+        "migrate run") compadd -- --trial --help --root --json --quiet --verbose --no-color ;;
+        "migrate keep") compadd -- --help --root --json --quiet --verbose --no-color ;;
+        "migrate rollback") compadd -- --help --root --json --quiet --verbose --no-color ;;
+        "migrate finish") compadd -- --help --root --json --quiet --verbose --no-color ;;
+        "migrate status") compadd -- --help --root --json --quiet --verbose --no-color ;;
         "completion") compadd -- bash zsh fish --help --root --json --quiet --verbose --no-color ;;
         "version") compadd -- --help --root --json --quiet --verbose --no-color ;;
     esac
