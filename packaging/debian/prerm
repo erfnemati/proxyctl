@@ -1,0 +1,13 @@
+#!/bin/sh
+# proxyctl prerm. On removal the tools and guard are turned off and guard's system hooks are
+# removed first, so apt, DNS and the network keep working without the proxy; the core stops.
+# An upgrade changes nothing here: the new postinst takes over without dropping guard.
+set -e
+
+case "$1" in
+  remove|deconfigure)
+    /usr/bin/proxyctl package-hook remove || true
+    ;;
+esac
+find /usr/share/proxyctl -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+exit 0

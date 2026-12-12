@@ -11,7 +11,7 @@ _proxyctl() {
     for ((i = 1; i < COMP_CWORD; i++)); do
         word=${COMP_WORDS[i]}
         case "$cmd $word" in
-            " status"|" apply"|" conn"|"conn list"|"conn add"|"conn remove"|"conn import-config"|"conn rename"|"conn show"|"conn export"|" list"|" add"|" remove"|" use"|" route"|"route list"|"route add"|"route remove"|"route move"|" pin"|"pin list"|"pin add"|"pin remove"|" core"|"core list"|"core install"|"core update"|"core rollback"|" geo"|"geo list"|"geo add"|"geo remove"|"geo update"|"geo search"|" sub"|"sub list"|"sub add"|"sub update"|"sub remove"|" test"|" update"|" source"|"source list"|"source import"|"source add"|"source sync"|"source remove"|" guard"|"guard status"|"guard try"|"guard keep"|"guard on"|"guard off"|"guard disable"|"guard revert"|"guard check"|"guard refresh"|"guard render"|"guard boot"|"guard setup"|"guard teardown"|"guard wrap"|"guard unwrap"|"guard kill"|"guard kill list"|"guard kill add"|"guard kill remove"|" dns"|"dns list"|"dns add"|"dns remove"|"dns which"|" tools"|"tools list"|"tools status"|"tools on"|"tools off"|" doctor"|" init"|" config"|"config show"|"config check"|"config edit"|"config path"|" preset"|"preset list"|"preset show"|"preset apply"|" completion"|" version")
+            " status"|" apply"|" conn"|"conn list"|"conn add"|"conn remove"|"conn import-config"|"conn rename"|"conn show"|"conn export"|" list"|" add"|" remove"|" use"|" route"|"route list"|"route add"|"route remove"|"route move"|" pin"|"pin list"|"pin add"|"pin remove"|" core"|"core list"|"core install"|"core update"|"core rollback"|" geo"|"geo list"|"geo add"|"geo remove"|"geo update"|"geo search"|" sub"|"sub list"|"sub add"|"sub update"|"sub remove"|" test"|" update"|" source"|"source list"|"source import"|"source add"|"source sync"|"source remove"|" guard"|"guard status"|"guard try"|"guard keep"|"guard on"|"guard off"|"guard disable"|"guard revert"|"guard check"|"guard refresh"|"guard render"|"guard boot"|"guard setup"|"guard teardown"|"guard wrap"|"guard unwrap"|"guard kill"|"guard kill list"|"guard kill add"|"guard kill remove"|" dns"|"dns list"|"dns add"|"dns remove"|"dns which"|" tools"|"tools list"|"tools status"|"tools on"|"tools off"|" doctor"|" init"|" config"|"config show"|"config check"|"config edit"|"config path"|" preset"|"preset list"|"preset show"|"preset apply"|" bundle"|"bundle create"|"bundle apply"|" completion"|" version")
                 cmd=${cmd:+$cmd }$word ;;
         esac
     done
@@ -23,7 +23,7 @@ _proxyctl() {
             return ;;
         "route add:--via")
             mapfile -t COMPREPLY < <(compgen -W "direct block $(_proxyctl_names)" -- "$cur"); return ;;
-        "core install:--from"|"geo add:--geosite"|"geo add:--geoip"|"source import:--db"|"source add:--db"|"source sync:--db"|"guard render:--to"|"guard wrap:--exec"|"preset apply:--geosite"|"preset apply:--geoip")
+        "core install:--from"|"geo add:--geosite"|"geo add:--geoip"|"source import:--db"|"source add:--db"|"source sync:--db"|"guard render:--to"|"guard wrap:--exec"|"preset apply:--geosite"|"preset apply:--geoip"|"bundle create:--deb")
             mapfile -t COMPREPLY < <(compgen -f -- "$cur"); return ;;
         "dns add:--via")
             mapfile -t COMPREPLY < <(compgen -W "network proxy" -- "$cur"); return ;;
@@ -31,9 +31,11 @@ _proxyctl() {
             mapfile -t COMPREPLY < <(compgen -W "managed external" -- "$cur"); return ;;
         "init:--preset")
             mapfile -t COMPREPLY < <(compgen -W "ai-services china generic iran russia" -- "$cur"); return ;;
+        "bundle create:--arch")
+            mapfile -t COMPREPLY < <(compgen -W "amd64 arm64 armhf i386 riscv64" -- "$cur"); return ;;
     esac
     case "$cmd" in
-        "") words="status apply conn list add remove use route pin core geo sub test update source guard dns tools doctor init config preset completion version --help --version --root --json --quiet --verbose --no-color" ;;
+        "") words="status apply conn list add remove use route pin core geo sub test update source guard dns tools doctor init config preset bundle completion version --help --version --root --json --quiet --verbose --no-color" ;;
         "status") words="--help --root --json --quiet --verbose --no-color" ;;
         "apply") words="--help --root --json --quiet --verbose --no-color" ;;
         "conn") words="list add remove import-config rename show export --help --root --json --quiet --verbose --no-color" ;;
@@ -122,6 +124,9 @@ _proxyctl() {
         "preset list") words="--help --root --json --quiet --verbose --no-color" ;;
         "preset show") words="ai-services china generic iran russia --help --root --json --quiet --verbose --no-color" ;;
         "preset apply") words="ai-services china generic iran russia --geosite --geoip --help --root --json --quiet --verbose --no-color" ;;
+        "bundle") words="create apply --help --root --json --quiet --verbose --no-color" ;;
+        "bundle create") words="--arch --with-connections --deb --help --root --json --quiet --verbose --no-color"; [[ $cur != -* ]] && compopt -o default 2>/dev/null ;;
+        "bundle apply") words="--help --root --json --quiet --verbose --no-color"; [[ $cur != -* ]] && compopt -o default 2>/dev/null ;;
         "completion") words="bash zsh fish --help --root --json --quiet --verbose --no-color" ;;
         "version") words="--help --root --json --quiet --verbose --no-color" ;;
     esac

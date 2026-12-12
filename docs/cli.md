@@ -1420,6 +1420,54 @@ proxyctl preset apply iran
 proxyctl preset apply iran --geosite geosite.dat --geoip geoip.dat
 ```
 
+## proxyctl bundle
+
+For a machine without internet. `create` runs on a machine with access and writes one tar file (mode 0600). On the target: take the .deb out of it with tar, install it, then run `bundle apply`. Guard's packages (nftables, dnsmasq-base, dnscrypt-proxy) can be fetched through the proxy afterwards.
+
+```
+proxyctl bundle ACTION ...
+```
+
+| Action | |
+|---|---|
+| `create` | write a bundle for a machine without internet |
+| `apply` | install the core, geo files and connections of a bundle |
+
+Examples:
+
+```
+proxyctl bundle create /tmp/srv.tar --arch arm64 --with-connections
+tar -xf srv.tar proxyctl_0.1.0_all.deb && apt install ./proxyctl_0.1.0_all.deb
+proxyctl bundle apply srv.tar
+```
+
+### proxyctl bundle create
+
+Write a bundle for a machine without internet
+
+```
+proxyctl bundle create FILE [--arch A] [--with-connections] [--deb FILE]
+```
+
+| Argument | Meaning |
+|---|---|
+| `FILE` |  |
+| `--arch A` | the target's CPU as Debian names it (default: this machine's) |
+| `--with-connections` | also the connections, subscriptions, routes, pins, DNS rules and kill list (the file then holds keys) |
+| `--deb FILE` | the package to put in (default: proxyctl_VERSION_all.deb here or in apt's cache) |
+
+### proxyctl bundle apply
+
+Install the core, geo files and connections of a bundle
+
+```
+proxyctl bundle apply FILE
+```
+
+| Argument | Meaning |
+|---|---|
+| `FILE` |  |
+
 ## proxyctl completion
 
 Print the completion script for bash, zsh or fish. The package installs them; this is for a shell that does not have them yet.

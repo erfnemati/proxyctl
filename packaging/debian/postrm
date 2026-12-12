@@ -1,0 +1,38 @@
+#!/bin/sh
+# proxyctl postrm. Purge deletes the settings, the state (connections and their keys), the
+# installed cores and geo files, the units proxyctl wrote, guard's system hooks and the core's
+# system user. proxyctl itself is gone by now, so this is plain shell.
+set -e
+
+case "$1" in
+  purge)
+    rm -f /etc/systemd/system/proxyctl-*.service /etc/systemd/system/proxyctl-*.path \
+      /etc/systemd/system/proxyctl-*.timer \
+      /etc/systemd/system/*.wants/proxyctl-*.service /etc/systemd/system/*.wants/proxyctl-*.path
+    rm -f /etc/NetworkManager/conf.d/90-proxyctl.conf \
+      /etc/NetworkManager/dispatcher.d/90-proxyctl /etc/dhcp/dhclient-enter-hooks.d/proxyctl
+    # A migration from the old scripts that was neither finished nor rolled back still needs
+    # its backup of the old files.
+    keep=""
+    for f in /var/lib/proxyctl/migrate/*/run.json; do
+      [ -f "$f" ] || continue
+      if grep -Eq '"phase": "(trial|kept|failed)"' "$f"; then keep=1; fi
+    done
+    if [ -n "$keep" ]; then
+      mkdir -p /var/lib/proxyctl-migrate-backup
+      cp -a /var/lib/proxyctl/migrate/. /var/lib/proxyctl-migrate-backup/
+      echo "proxyctl: an unfinished migration's backup was kept in /var/lib/proxyctl-migrate-backup"
+    fi
+    rm -rf /etc/proxyctl /var/lib/proxyctl /run/proxyctl /var/cache/proxyctl-doh
+    if getent passwd _proxyctl >/dev/null && command -v userdel >/dev/null; then
+      userdel _proxyctl >/dev/null 2>&1 || echo "proxyctl: the user _proxyctl is still in use; remove it with userdel later"
+    fi
+    if getent group _proxyctl >/dev/null && command -v groupdel >/dev/null; then
+      groupdel _proxyctl >/dev/null 2>&1 || true
+    fi
+    if command -v systemctl >/dev/null; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+exit 0

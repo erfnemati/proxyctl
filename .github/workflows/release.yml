@@ -1,0 +1,24 @@
+# On a version tag (v0.1.0): build the .deb once and attach it, with its SHA-256, to a draft
+# GitHub release. The tests already ran for the commit being tagged, so they are not repeated.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: version matches the tag
+        run: |
+          v=$(python3 -c 'import sys; sys.path.insert(0, "src"); import proxyctl; print(proxyctl.__version__)')
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, code $v"; exit 1; }
+      - run: python3 tools/gen_docs.py --check
+      - run: python3 tools/build_deb.py --out dist
+      - run: cd dist && sha256sum ./*.deb > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS

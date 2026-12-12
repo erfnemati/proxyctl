@@ -6,6 +6,8 @@ import argparse
 from dataclasses import dataclass, field
 
 GLOBAL = ("help", "version", "root", "json", "quiet", "verbose", "no_color")
+# Commands only the Debian package's maintainer scripts run: left out of docs and completion.
+HIDDEN = ("package-hook",)
 FILE_METAVARS = ("FILE", "PATH", "DIR", "PATH|-", "URL|FILE")
 
 # What completes an argument, when its choices and metavar do not say: {(command, dest): words,
@@ -115,7 +117,8 @@ def _command(parser, path, help):
         if isinstance(action, argparse._SubParsersAction):
             helps = {c.dest: c.help for c in action._choices_actions}
             cmd.subs = [_command(sub, path + (name,), helps.get(name, ""))
-                        for name, sub in action.choices.items()]
+                        for name, sub in action.choices.items()
+                        if name not in HIDDEN]
         elif action.help != argparse.SUPPRESS and not (path and action.dest in GLOBAL):
             cmd.args.append(_arg(action, " ".join(path)))
     return cmd

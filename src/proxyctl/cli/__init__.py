@@ -14,6 +14,7 @@ from proxyctl.cli import (
     conn,
     guard,
     maint,
+    pkg,
     route,
     source,
     status,
@@ -22,7 +23,7 @@ from proxyctl.cli import (
 from proxyctl.cli.common import SAFE_ERRORS, HelpFormatter, Out, make_context
 from proxyctl.presets import PresetError
 
-MODULES = [status, conn, route, maint, source, guard, tools, admin, completion]
+MODULES = [status, conn, route, maint, source, guard, tools, admin, pkg, completion]
 
 
 def cmd_version(ctx, args, out):

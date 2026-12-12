@@ -1,0 +1,19 @@
+Package: proxyctl
+Version: @VERSION@
+Architecture: all
+Maintainer: proxyctl developers <proxyctl@example.com>
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.11), passwd
+Recommends: nftables, dnsmasq-base, dnscrypt-proxy
+Suggests: bash-completion
+Section: net
+Priority: optional
+Description: run a local proxy core and keep the machine's traffic on it
+ proxyctl runs a proxy core (Xray) on 127.0.0.1 and manages its connections,
+ subscriptions, routes, pinned ports, automatic selection and speed tests. Its
+ guard (nftables and dnsmasq, DNS over HTTPS through the proxy) keeps chosen
+ names, or all traffic, from leaving any other way, and it points apt, the
+ shell, git, ssh, Docker and Claude Code at the proxy.
+ .
+ The core itself is not part of the package: "proxyctl core install" fetches
+ it, or takes a file with --from. Installing never turns the guard on.

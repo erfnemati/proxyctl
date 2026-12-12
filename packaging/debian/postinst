@@ -1,0 +1,24 @@
+#!/bin/sh
+# proxyctl postinst: the core's system user and the directories. Nothing that changes the
+# network is enabled here. On an upgrade, proxyctl itself upgrades state.json (keeping the old
+# file), restarts the core only if it runs and refreshes guard only if it is on.
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd _proxyctl >/dev/null; then
+      useradd --system --user-group --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin _proxyctl
+    fi
+    install -d -m 755 /etc/proxyctl /var/lib/proxyctl
+    python3 -m compileall -q /usr/share/proxyctl/proxyctl >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ] || command -v systemctl >/dev/null; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    /usr/bin/proxyctl package-hook configure "$2" || true
+    if [ -z "$2" ] && [ ! -f /etc/proxyctl/config.toml ]; then
+      echo "proxyctl is installed. Next: sudo proxyctl init, then sudo proxyctl core install"
+    fi
+    ;;
+esac
+exit 0

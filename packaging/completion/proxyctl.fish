@@ -4,7 +4,7 @@ function __proxyctl_cmd
     set -l cmd
     for word in (commandline -opc)[2..-1]
         switch (string join ' ' -- $cmd $word)
-            case 'status' 'apply' 'conn' 'conn list' 'conn add' 'conn remove' 'conn import-config' 'conn rename' 'conn show' 'conn export' 'list' 'add' 'remove' 'use' 'route' 'route list' 'route add' 'route remove' 'route move' 'pin' 'pin list' 'pin add' 'pin remove' 'core' 'core list' 'core install' 'core update' 'core rollback' 'geo' 'geo list' 'geo add' 'geo remove' 'geo update' 'geo search' 'sub' 'sub list' 'sub add' 'sub update' 'sub remove' 'test' 'update' 'source' 'source list' 'source import' 'source add' 'source sync' 'source remove' 'guard' 'guard status' 'guard try' 'guard keep' 'guard on' 'guard off' 'guard disable' 'guard revert' 'guard check' 'guard refresh' 'guard render' 'guard boot' 'guard setup' 'guard teardown' 'guard wrap' 'guard unwrap' 'guard kill' 'guard kill list' 'guard kill add' 'guard kill remove' 'dns' 'dns list' 'dns add' 'dns remove' 'dns which' 'tools' 'tools list' 'tools status' 'tools on' 'tools off' 'doctor' 'init' 'config' 'config show' 'config check' 'config edit' 'config path' 'preset' 'preset list' 'preset show' 'preset apply' 'completion' 'version'
+            case 'status' 'apply' 'conn' 'conn list' 'conn add' 'conn remove' 'conn import-config' 'conn rename' 'conn show' 'conn export' 'list' 'add' 'remove' 'use' 'route' 'route list' 'route add' 'route remove' 'route move' 'pin' 'pin list' 'pin add' 'pin remove' 'core' 'core list' 'core install' 'core update' 'core rollback' 'geo' 'geo list' 'geo add' 'geo remove' 'geo update' 'geo search' 'sub' 'sub list' 'sub add' 'sub update' 'sub remove' 'test' 'update' 'source' 'source list' 'source import' 'source add' 'source sync' 'source remove' 'guard' 'guard status' 'guard try' 'guard keep' 'guard on' 'guard off' 'guard disable' 'guard revert' 'guard check' 'guard refresh' 'guard render' 'guard boot' 'guard setup' 'guard teardown' 'guard wrap' 'guard unwrap' 'guard kill' 'guard kill list' 'guard kill add' 'guard kill remove' 'dns' 'dns list' 'dns add' 'dns remove' 'dns which' 'tools' 'tools list' 'tools status' 'tools on' 'tools off' 'doctor' 'init' 'config' 'config show' 'config check' 'config edit' 'config path' 'preset' 'preset list' 'preset show' 'preset apply' 'bundle' 'bundle create' 'bundle apply' 'completion' 'version'
                 set -a cmd $word
         end
     end
@@ -51,6 +51,7 @@ complete -c proxyctl -n "__proxyctl_at ''" -a doctor -d 'real requests that prov
 complete -c proxyctl -n "__proxyctl_at ''" -a init -d 'set up this machine: config.toml, directories, the core\'s user'
 complete -c proxyctl -n "__proxyctl_at ''" -a config -d 'config.toml: show, check, edit, path'
 complete -c proxyctl -n "__proxyctl_at ''" -a preset -d 'ready-made routes, DNS rules, geo sources and kill entries'
+complete -c proxyctl -n "__proxyctl_at ''" -a bundle -d 'an offline bundle: the package, the core, geo files and optionally the connections'
 complete -c proxyctl -n "__proxyctl_at ''" -a completion -d 'print the tab completion script for a shell'
 complete -c proxyctl -n "__proxyctl_at ''" -a version -d 'print the version'
 complete -c proxyctl -n "__proxyctl_at 'conn'" -a list -d 'connections, numbered and grouped, without secrets'
@@ -183,4 +184,11 @@ complete -c proxyctl -n "__proxyctl_at 'preset show'" -a 'ai-services china gene
 complete -c proxyctl -n "__proxyctl_at 'preset apply'" -a 'ai-services china generic iran russia'
 complete -c proxyctl -n "__proxyctl_at 'preset apply'" -l geosite -r -F -d 'use this instead of the preset\'s URL'
 complete -c proxyctl -n "__proxyctl_at 'preset apply'" -l geoip -r -F -d 'use this instead of the preset\'s URL'
+complete -c proxyctl -n "__proxyctl_at 'bundle'" -a create -d 'write a bundle for a machine without internet'
+complete -c proxyctl -n "__proxyctl_at 'bundle'" -a apply -d 'install the core, geo files and connections of a bundle'
+complete -c proxyctl -n "__proxyctl_at 'bundle create'" -F
+complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l arch -x -a 'amd64 arm64 armhf i386 riscv64' -d 'the target\'s CPU as Debian names it (default: this machine\'s)'
+complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l with-connections -d 'also the connections, subscriptions, routes, pins, DNS rules and kill list (the file then holds keys)'
+complete -c proxyctl -n "__proxyctl_at 'bundle create'" -l deb -r -F -d 'the package to put in (default: proxyctl_VERSION_all.deb here or in apt\'s cache)'
+complete -c proxyctl -n "__proxyctl_at 'bundle apply'" -F
 complete -c proxyctl -n "__proxyctl_at 'completion'" -a 'bash zsh fish'
