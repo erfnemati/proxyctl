@@ -19,6 +19,7 @@ from proxyctl.pipeline import ApplyError, Context
 from proxyctl.platform import Paths, PlatformError
 from proxyctl.platform import current as current_platform
 from proxyctl.settings import BadConfig
+from proxyctl.sources.v2rayn import SourceError
 from proxyctl.store import Store, StoreError
 from proxyctl.subscriptions import SubError
 
@@ -29,7 +30,8 @@ class Fail(Exception):
 
 # Errors from the lower layers that are already safe to print.
 SAFE_ERRORS = (Fail, Invalid, BadConfig, StoreError, ApplyError, CoreError, PlatformError,
-               BadMatch, LinkError, NetError, GeoError, SubError, GuardError, PlanError)
+               BadMatch, LinkError, NetError, GeoError, SubError, GuardError, PlanError,
+               SourceError)
 
 
 # ---------- output ----------

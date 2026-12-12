@@ -5,7 +5,7 @@
 #   tests/container/run.sh           build if needed, run
 #   tests/container/run.sh --clean   also remove the test image afterwards
 #   KEEP=1 tests/container/run.sh    leave the containers running to look around
-#   TESTS="client guard" (default)    which *_test.py to run, in order (each needs the ones before)
+#   TESTS="client guard v2rayn external" (default): which *_test.py to run, in this order
 # HTTP_PROXY/HTTPS_PROXY, when set to a local proxy, are passed to the image build.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -47,7 +47,7 @@ for _ in $(seq 30); do
   sleep 1
 done
 status=0
-for t in ${TESTS:-client guard}; do
+for t in ${TESTS:-client guard v2rayn external}; do
   rc=0
   docker exec "$CLIENT" python3 "/src/tests/container/${t}_test.py" || rc=$?
   status=$((status + rc))
