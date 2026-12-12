@@ -17,6 +17,10 @@ class Paths:
     def _p(self, *parts):
         return os.path.join(self.root, *[p.lstrip("/") for p in parts])
 
+    def under(self, *parts):
+        """Any system path under the root prefix (for example /etc/resolv.conf)."""
+        return self._p(*parts)
+
     # settings and state
     @property
     def etc(self):
@@ -51,10 +55,15 @@ class Paths:
     def core_config(self):
         return self._p("var/lib/proxyctl/core/config.json")
 
-    # guard (later steps)
+    # guard
     @property
     def guard(self):
+        """Generated guard files, the kept rules (kept.json, last-good/) and the boot mode."""
         return self._p("var/lib/proxyctl/guard")
+
+    @property
+    def resolv_conf(self):
+        return self._p("etc/resolv.conf")
 
     # runtime
     @property
@@ -107,8 +116,9 @@ class Platform(ABC):
         """Write a service unit if it differs; reload the service manager. True if changed."""
 
     @abstractmethod
-    def service(self, action, name):
-        """Run start, stop, restart, enable, disable or reset-failed; True on success."""
+    def service(self, action, name, no_block=False):
+        """Run start, stop, restart, enable, disable or reset-failed; True on success.
+        `no_block` does not wait for the job (at boot, before the network targets)."""
 
     @abstractmethod
     def is_active(self, name):
@@ -130,16 +140,48 @@ class Platform(ABC):
             s.bind(("127.0.0.1", 0))
             return s.getsockname()[1]
 
-    # ----- guard hooks, filled in by later steps -----
+    # ----- commands (guard, setup, wrap) -----
 
-    def firewall_apply(self, ruleset):
-        raise NotImplementedError
+    @abstractmethod
+    def run(self, cmd, input=None, timeout=30):
+        """Run a command; (exit status, stdout as text). 127 when it is not installed. Its
+        output is for parsing, never printed as is."""
 
+    def which(self, name):
+        import shutil
+        return shutil.which(name)
+
+    def group_id(self, name):
+        """gid of a group, or None."""
+        import grp
+        try:
+            return grp.getgrnam(name).gr_gid
+        except KeyError:
+            return None
+
+    # ----- guard hooks -----
+
+    @abstractmethod
+    def firewall_check(self, ruleset_path):
+        """True if the firewall accepts the ruleset file (nothing is changed)."""
+
+    @abstractmethod
+    def firewall_apply(self, ruleset_path):
+        """Load a ruleset file; True on success."""
+
+    @abstractmethod
     def firewall_remove(self, table):
-        raise NotImplementedError
+        """Remove guard's table; True if it is gone (also when it was not there)."""
 
-    def resolver_set(self, servers):
-        raise NotImplementedError
+    @abstractmethod
+    def timer_start(self, unit, seconds, argv):
+        """Run argv once after `seconds`, from the service manager (independent of this
+        process and its shell). True on success."""
 
-    def resolver_restore(self):
-        raise NotImplementedError
+    @abstractmethod
+    def timer_stop(self, unit):
+        """Stop a timer started with timer_start (never the job it runs)."""
+
+    @abstractmethod
+    def timer_active(self, unit):
+        ...

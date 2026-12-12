@@ -30,7 +30,7 @@ class FakePlatform(Platform):
         self.units[name] = text
         return changed
 
-    def service(self, action, name):
+    def service(self, action, name, no_block=False):
         self.calls.append((action, name))
         if action in ("restart", "start"):
             ok = self.starts.pop(0) if isinstance(self.starts, list) else self.starts
@@ -49,6 +49,50 @@ class FakePlatform(Platform):
 
     def port_open(self, port, host="127.0.0.1", timeout=0.5):
         return self.active
+
+    # commands, firewall and timers: recorded; answers can be set per command name
+    answers = None
+
+    def run(self, cmd, input=None, timeout=30):
+        self.calls.append(("run", tuple(cmd)))
+        ans = (self.answers or {}).get(cmd[0])
+        if callable(ans):
+            return ans(cmd)
+        return ans if ans is not None else (127, "")
+
+    def which(self, name):
+        return None
+
+    def firewall_check(self, ruleset_path):
+        self.calls.append(("nft-check", ruleset_path))
+        return getattr(self, "nft_ok", True)
+
+    def firewall_apply(self, ruleset_path):
+        self.calls.append(("nft-apply", ruleset_path))
+        ok = getattr(self, "nft_ok", True)
+        if ok:
+            self.table = True
+        return ok
+
+    def firewall_remove(self, table):
+        self.calls.append(("nft-remove", table))
+        self.table = False
+        return True
+
+    def timer_start(self, unit, seconds, argv):
+        self.calls.append(("timer-start", unit, seconds, tuple(argv)))
+        ok = getattr(self, "timer_ok", True)
+        self.timers = getattr(self, "timers", set())
+        if ok:
+            self.timers.add(unit)
+        return ok
+
+    def timer_stop(self, unit):
+        self.calls.append(("timer-stop", unit))
+        getattr(self, "timers", set()).discard(unit)
+
+    def timer_active(self, unit):
+        return unit in getattr(self, "timers", set())
 
 
 def make_context(root, starts=True, config_text=""):

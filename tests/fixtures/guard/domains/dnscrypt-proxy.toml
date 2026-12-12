@@ -1,0 +1,37 @@
+# Written by proxyctl guard; generated from config.toml.
+listen_addresses = ['127.0.0.1:5300']
+max_clients = 512
+ipv4_servers = true
+ipv6_servers = false
+dnscrypt_servers = false
+doh_servers = true
+require_dnssec = false
+require_nolog = false
+require_nofilter = false
+force_tcp = false
+proxy = 'socks5://127.0.0.1:10808'
+timeout = 5000
+keepalive = 30
+lb_strategy = 'p2'
+log_level = 2
+use_syslog = true
+cert_refresh_delay = 240
+bootstrap_resolvers = ['127.0.0.1:1']
+ignore_system_dns = true
+netprobe_timeout = 0
+block_ipv6 = false
+block_unqualified = true
+block_undelegated = false
+cache = true
+cache_size = 4096
+cache_min_ttl = 60
+cache_max_ttl = 86400
+cache_neg_min_ttl = 10
+cache_neg_max_ttl = 600
+server_names = ['doh1', 'doh2']
+
+[static]
+  [static.'doh1']
+  stamp = 'sdns://AgAAAAAAAAAABzEuMS4xLjEAEmNsb3VkZmxhcmUtZG5zLmNvbQovZG5zLXF1ZXJ5'
+  [static.'doh2']
+  stamp = 'sdns://AgAAAAAAAAAABzguOC44LjgACmRucy5nb29nbGUKL2Rucy1xdWVyeQ'

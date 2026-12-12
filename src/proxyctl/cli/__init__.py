@@ -7,10 +7,10 @@ import sys
 import traceback
 
 from proxyctl import __version__
-from proxyctl.cli import common, conn, maint, route, status
+from proxyctl.cli import common, conn, guard, maint, route, status
 from proxyctl.cli.common import SAFE_ERRORS, HelpFormatter, Out, make_context
 
-MODULES = [status, conn, route, maint]
+MODULES = [status, conn, route, maint, guard]
 
 
 def cmd_version(ctx, args, out):
