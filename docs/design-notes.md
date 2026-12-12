@@ -29,6 +29,7 @@ scripts on filtered networks. Please keep it when you change the code.
 | One firewall table, changed in place, never deleted while on. | The sets of closed addresses must survive a refresh, or cached names would leak. |
 | Only outgoing and forwarded traffic is filtered; open connections pass in `all` mode. | An ssh session must survive turning the switch on. |
 | The revert timer starts before anything changes, outside your shell, with a token. | The session that started the trial may die, and an old timer must not end a newer trial. |
+| `try` enables the boot unit before anything changes, also without `guard setup` (for that trial only, marked by `trial-boot`). | The timer does not survive a reboot; without the boot unit, `resolv.conf` would stay pointed at a DNS service that no longer runs. |
 | A trial that runs out returns to the kept rules, not to the new ones. | An untested change must not stay. |
 | `off` and `disable` need no valid config. | They are the way out when something is broken. |
 | `resolv.conf` is recorded once and put back exactly, also when it was a link. | Turning off must give the machine its own DNS again. |

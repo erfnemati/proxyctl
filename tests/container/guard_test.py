@@ -4,7 +4,8 @@ the connections that test leaves). Covers: a trial that runs out (back to off, t
 kept rules), keep, `on` with new settings starting a trial, revert, both kill-switch modes (a
 normal user is rejected, the core's user passes, the kill set fills on lookup through DoH over
 the proxy), DNS rules and kill entries applying directly, `off` with a broken config and state,
-and boot. Every check prints PASS or FAIL; the exit status is the number of failures."""
+boot, and a reboot during a trial (the first one, without guard setup, and one over kept
+rules). Every check prints PASS or FAIL; the exit status is the number of failures."""
 import json
 import os
 import shutil
@@ -59,6 +60,33 @@ def kill_set():
     return sh("nft list set inet proxyctl kill4")[1]
 
 
+def boot_unit_enabled():
+    return sh("systemctl is-enabled --quiet proxyctl-guard.service")[0] == 0
+
+
+def reboot():
+    """A reboot, as far as a container can have one: every service and timer stops, /run and
+    guard's firewall table go; files on disk and the enabled marks stay (they stand for the
+    links in /etc). Then the boot unit runs if it is enabled, and the other enabled services
+    start. Returns the boot unit's output, or None when it did not run."""
+    run = "/run/fake-systemd"
+    for name in os.listdir(run):
+        if name.endswith(".pid"):
+            sh(f"kill -9 $(cat {run}/{name}) 2>/dev/null")
+            os.unlink(os.path.join(run, name))
+    sh("nft delete table inet proxyctl 2>/dev/null")
+    shutil.rmtree("/run/proxyctl", ignore_errors=True)
+    out = None
+    if os.path.exists(f"{run}/proxyctl-guard.service.enabled"):
+        with open("/etc/systemd/system/proxyctl-guard.service") as f:
+            cmd = [ln.split("=", 1)[1] for ln in f if ln.startswith("ExecStart=")][0].strip()
+        out = sh(cmd)[1]
+    for name in sorted(os.listdir(run)):
+        if name.endswith(".service.enabled") and name != "proxyctl-guard.service.enabled":
+            sh(f"systemctl start {name[:-len('.enabled')]}")
+    return out
+
+
 def wait_for(fn, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -84,6 +112,24 @@ def main():
         px("dns add domain:proxyctl-test-net --via network")   # Docker's DNS knows these
     check("kill add while off only saves", not table() and "ai.test" in px("guard kill list"))
     check("off: nobody goes out directly", direct("nobody"))
+
+    print("== a reboot during the first trial, without guard setup, ends with guard off")
+    check("no boot unit before the first trial", not boot_unit_enabled())
+    out = px("guard try 60")
+    check("first trial on", status()["on"] and "nameserver 127.0.0.1" in resolv(), out)
+    check("the boot unit is enabled for the trial", boot_unit_enabled())
+    out = reboot()
+    check("the boot unit ran at boot", out is not None and "a trial was running" in (out or ""),
+          str(out))
+    st = status()
+    check("after the reboot: guard off, no trial", not st["on"] and not st["trial"]
+          and st["boot"] == "off" and not table(), str(st))
+    check("after the reboot: resolv.conf back exactly", resolv() == orig_resolv, resolv())
+    code, out = sh("getent hosts proxyctl-test-upstream.proxyctl-test-net")
+    check("after the reboot: DNS works", code == 0 and "198.51.100.10" in out, out)
+    check("after the reboot: the boot unit is gone again", not boot_unit_enabled())
+    check("after the reboot: the core is back", wait_for(lambda: via() == "198.51.100.10", 10))
+    check("a second reboot changes nothing", reboot() is None and resolv() == orig_resolv)
 
     print("== a trial that runs out goes back to off")
     out = px("guard try 20")
@@ -148,6 +194,22 @@ def main():
     check("trial on (all)", status()["kill_switch"] == "all")
     check("back to the kept rules", wait_for(lambda: status()["trial"] is None, 30)
           and status()["on"] and status()["kill_switch"] == "domains", str(status()))
+
+    print("== a reboot during a trial over kept rules ends with the kept rules")
+    px("guard try 60")
+    check("trial on (all)", status()["kill_switch"] == "all")
+    out = reboot()
+    check("the boot unit put the kept rules back", "kept rules are on" in (out or ""), str(out))
+    st = status()
+    check("after the reboot: kept rules (domains), no trial", st["on"] and not st["trial"]
+          and st["kill_switch"] == "domains" and table(), str(st))
+    check("after the reboot: guard's DNS answers", wait_for(
+        lambda: sh("getent hosts proxyctl-test-upstream.proxyctl-test-net")[0] == 0, 15))
+    check("after the reboot: the core is back", wait_for(lambda: via() == "198.51.100.10", 10))
+    sh("getent hosts ai.test")      # the kill set starts empty after a reboot
+    check("after the reboot: the kill list holds", "198.51.100.10" in kill_set()
+          and not direct("nobody"), kill_set())
+    check("the boot unit stays (kept)", boot_unit_enabled())
     write_config()
 
     print("== DNS rules and kill entries apply directly")

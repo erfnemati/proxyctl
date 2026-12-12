@@ -13,7 +13,8 @@ class FakePlatform(Platform):
         self.starts = starts          # True, False, or a list consumed one per restart
         self.calls = []
         self.active = False
-        self.enabled = False
+        self.enabled = False          # True once anything was enabled
+        self.enabled_units = set()
         self.units = {}
         self.accounts = {}            # user -> (uid, gid, home)
         self.programs = set()         # what which() finds
@@ -43,13 +44,16 @@ class FakePlatform(Platform):
             self.active = False
         elif action == "enable":
             self.enabled = True
+            self.enabled_units.add(name)
+        elif action == "disable":
+            self.enabled_units.discard(name)
         return True
 
     def is_active(self, name):
         return self.active
 
     def is_enabled(self, name):
-        return self.enabled
+        return name in self.enabled_units
 
     def port_open(self, port, host="127.0.0.1", timeout=0.5):
         return self.active

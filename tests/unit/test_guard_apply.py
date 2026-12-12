@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -152,6 +153,90 @@ class ApplyTest(unittest.TestCase):
         gapply.turn_off(self.ctx)
         self.assertIn("no kept rules that work", gapply.boot(self.ctx))
         self.assertFalse(gapply.applied(self.ctx.paths))
+
+    def reboot(self, ctx=None):
+        """What a reboot leaves: files on disk stay; /run, the firewall table, running services
+        and timers are gone. Then the boot unit runs, if it is installed and enabled."""
+        ctx = ctx or self.ctx
+        plat = ctx.platform
+        shutil.rmtree(ctx.paths.run, ignore_errors=True)
+        plat.table = False
+        plat.active = False
+        plat.timers = set()
+        if units.BOOT in plat.units and plat.is_enabled(units.BOOT):
+            return gapply.boot(ctx)
+        return None
+
+    def test_reboot_during_first_trial_without_setup(self):
+        # no guard setup, never kept: the first trial must still survive a reboot
+        self.try_()
+        self.assertIn("nameserver 127.0.0.1", self.resolv())
+        self.assertIsNotNone(self.reboot())
+        self.assertEqual(self.resolv(), RESOLV)
+        self.assertFalse(gapply.applied(self.ctx.paths))
+        self.assertEqual(gapply.boot_mode(self.ctx.paths), "off")
+        # the boot unit was only there for the trial: gone again, and a second reboot is quiet
+        self.assertFalse(self.ctx.platform.is_enabled(units.BOOT))
+        self.assertIsNone(self.reboot())
+        self.assertEqual(self.resolv(), RESOLV)
+
+    def test_trial_without_setup_that_ends_removes_its_boot_unit(self):
+        self.try_()
+        self.assertTrue(self.ctx.platform.is_enabled(units.BOOT))
+        gapply.revert(self.ctx)
+        self.assertFalse(self.ctx.platform.is_enabled(units.BOOT))
+        self.try_()
+        gapply.turn_off(self.ctx)
+        self.assertFalse(self.ctx.platform.is_enabled(units.BOOT))
+        # kept: the boot unit stays, and a reboot brings the kept rules back
+        self.try_()
+        gapply.keep(self.ctx)
+        self.assertTrue(self.ctx.platform.is_enabled(units.BOOT))
+        self.assertIn("kept rules are on", self.reboot())
+        self.assertIn("nameserver 127.0.0.1", self.resolv())
+
+    def test_reboot_during_trial_over_kept_rules(self):
+        self.try_()
+        gapply.keep(self.ctx)
+        ctx2 = fake_ctx(self.root, CONFIG + 'kill_switch = "all"\n')
+        ctx2.platform = self.ctx.platform
+        gapply.start_trial(ctx2, self.policy(ctx2), ctx2.store.load(), 60)
+        self.assertIn("kept rules are on", self.reboot(ctx2))
+        a = gapply.applied(ctx2.paths)
+        self.assertEqual(a["policy"]["kill_switch"], "domains")
+        self.assertIsNone(gapply.trial(ctx2.paths))
+        self.assertTrue(self.ctx.platform.is_enabled(units.BOOT))
+
+    def test_reboot_during_trial_after_teardown_keeps_guard_off(self):
+        # teardown disabled the boot unit while guard was kept: the kept state is "off at boot"
+        self.try_()
+        gapply.keep(self.ctx)
+        gapply.turn_off(self.ctx)
+        gsetup.teardown(self.ctx)
+        self.assertFalse(self.ctx.platform.is_enabled(units.BOOT))
+        self.try_()
+        self.assertIn("off", self.reboot())
+        self.assertEqual(self.resolv(), RESOLV)
+        self.assertFalse(gapply.applied(self.ctx.paths))
+        self.assertFalse(self.ctx.platform.is_enabled(units.BOOT))
+
+    def test_trial_refused_when_the_boot_unit_cannot_be_enabled(self):
+        plat = self.ctx.platform
+        real = plat.service
+        plat.service = lambda action, name, no_block=False: (
+            False if (action, name) == ("enable", units.BOOT) else real(action, name, no_block))
+        with self.assertRaises(gapply.GuardError) as e:
+            self.try_()
+        self.assertIn("boot unit", str(e.exception))
+        self.assertEqual(self.calls("timer-start"), [])
+        self.assertEqual(self.calls("nft-apply"), [])
+        self.assertEqual(self.resolv(), RESOLV)
+
+    def test_setup_during_trial_keeps_the_boot_unit(self):
+        self.try_()
+        gsetup.setup(self.ctx, self.policy())
+        gapply.revert(self.ctx)
+        self.assertTrue(self.ctx.platform.is_enabled(units.BOOT))
 
     def test_disable(self):
         self.try_()

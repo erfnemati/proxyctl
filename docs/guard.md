@@ -89,7 +89,10 @@ check` repeats that.
     sudo proxyctl guard revert       # end the trial now
 
 A trial that runs out puts things back as they were: the rules you kept if guard was on, else
-off.
+off. A reboot during a trial does the same: the boot unit puts the kept rules back, or turns
+guard off and gives DNS back to the network. If the boot unit was not installed yet (no `guard
+setup`), `try` enables it for that trial only and it is disabled again when the trial ends
+without `keep`.
 
 `sudo proxyctl guard on` turns on rules you kept before. With settings that were never kept it
 starts a trial instead; `--no-trial` skips that.
@@ -134,8 +137,9 @@ server provider, a local keyboard).
 
 Then log out and in again.
 
-**4. After a reboot during your first trial.** If you did not run `guard setup`, DNS may still
-point at guard's DNS server, which is not running. `sudo proxyctl guard off` puts it back.
+**4. If DNS does not work after a reboot,** `/etc/resolv.conf` may still point at guard's DNS
+server (`nameserver 127.0.0.1`) while it is not running, for example when the boot unit could
+not run. `sudo proxyctl guard off` puts it back.
 
 **5. If proxyctl itself does not run,** undo it by hand.
 

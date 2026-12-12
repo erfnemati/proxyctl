@@ -258,7 +258,10 @@ Guard, external mode and v2rayN (steps 6 to 9):
   become part of the kept rules unless a trial is running. `guard status` says when the settings
   differ from the kept ones.
 - The revert timer is armed before anything changes, and carries a token, so an old timer cannot
-  revert a newer trial. `guard revert` is a visible command (it ends a trial at once). A trial
+  revert a newer trial. Before the timer, `try` makes sure the boot unit is enabled; when it was
+  not, it is enabled for the trial only (`guard/trial-boot`), and `guard boot`, `revert` and
+  `off` disable it again. `guard_test.py` fakes a reboot (`reboot()`: services, timers, `/run`
+  and the table go, the enabled marks stay, then the boot unit's `ExecStart` runs). `guard revert` is a visible command (it ends a trial at once). A trial
   that runs out goes back to the kept policy rendered fresh, then to the `last-good/` files,
   then off.
 - `guard off`, `disable`, `revert`, `boot`, `status`, `keep`, `refresh`, `unwrap` and

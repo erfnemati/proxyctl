@@ -13,9 +13,15 @@ A guard that locks the user out is the worst bug this tool can have, so:
   and stop the DNS services, whatever the files say. Each step runs even when another failed.
 - At boot the kept policy is rendered again for the network as it is; if that fails, the last
   kept files are used as they are; with neither, guard stays off and says so.
+- A reboot during a trial ends like the trial running out: the timer is gone after a reboot, so
+  `try` makes sure the boot unit is enabled before anything changes. When it was not (no
+  `guard setup` yet, or after `teardown`), it is enabled for this trial only, marked by
+  `trial-boot`: that boot turns guard off and disables the unit again, and so does the trial
+  ending without `keep`.
 
 Files: in paths.guard the live generated files, `mode` (on: kept, the boot unit turns guard on;
-off), `kept.json` (the policy last kept) and `last-good/` (the files last kept). In paths.run
+off), `kept.json` (the policy last kept), `last-good/` (the files last kept) and `trial-boot`
+(the boot unit is enabled only for the trial that runs now). In paths.run
 (gone after a reboot): `guard-applied.json` (the policy now applied) and `guard-trial.json`.
 """
 import contextlib
@@ -56,6 +62,7 @@ class Where:
         self.resolv_orig = os.path.join(self.dir, "resolv.conf.orig")
         self.resolv_link = os.path.join(self.dir, "resolv.conf.link")
         self.setup = os.path.join(self.dir, "setup.json")
+        self.trial_boot = os.path.join(self.dir, "trial-boot")
         self.applied = os.path.join(paths.run, "guard-applied.json")
         self.trial = os.path.join(paths.run, "guard-trial.json")
         self.lock = os.path.join(paths.run, "guard.lock")
@@ -369,12 +376,17 @@ def save_kept(ctx, policy, files):
     install_boot_units(ctx, policy)
 
 
+def _boot_cmd(paths):
+    return " ".join(shlex.quote(a) for a in command(paths))
+
+
 def install_boot_units(ctx, policy):
     plat = ctx.platform
-    cmd = " ".join(shlex.quote(a) for a in command(ctx.paths))
+    cmd = _boot_cmd(ctx.paths)
     plat.install_unit(units.BOOT, units.boot(cmd))
     if not plat.is_enabled(units.BOOT):
         plat.service("enable", units.BOOT)
+    _rm(Where(ctx.paths).trial_boot)     # the boot unit is here to stay now
     watch = list(policy.get("external_configs") or [])
     if ctx.settings.managed:
         watch.append(ctx.paths.core_config)
@@ -391,6 +403,38 @@ def install_boot_units(ctx, policy):
 def _end_trial(ctx, w):
     ctx.platform.timer_stop(units.REVERT)
     _rm(w.trial)
+
+
+def _boot_unit_for_trial(ctx, w):
+    """Before a trial changes anything: the boot unit must run at the next boot, or a reboot
+    during the trial leaves resolv.conf pointing at a DNS service that no longer runs. When it
+    is not enabled, enable it for this trial only (marked by trial-boot). Raises GuardError."""
+    plat = ctx.platform
+    if plat.is_enabled(units.BOOT) and not os.path.exists(w.trial_boot):
+        return
+    os.makedirs(w.dir, mode=0o755, exist_ok=True)
+    write_atomic(w.trial_boot, "the boot unit is enabled only for a trial; at boot guard turns "
+                 "off and the unit is disabled again\n")
+    try:
+        plat.install_unit(units.BOOT, units.boot(_boot_cmd(ctx.paths)))
+        ok = plat.service("enable", units.BOOT)
+    except Exception:   # noqa: BLE001 - reported below
+        ok = False
+    if not ok:
+        _drop_trial_boot(ctx, w)
+        raise GuardError("could not enable the boot unit (proxyctl-guard.service), so a reboot "
+                         "during the trial could leave DNS broken; guard was not changed")
+
+
+def _drop_trial_boot(ctx, w):
+    """Undo _boot_unit_for_trial: the trial is over without keep. Returns a problem or None."""
+    if not os.path.exists(w.trial_boot):
+        return None
+    ok = True
+    with contextlib.suppress(Exception):
+        ok = ctx.platform.service("disable", units.BOOT)
+    _rm(w.trial_boot)
+    return None if ok else "could not disable the boot unit (systemctl disable proxyctl-guard)"
 
 
 def turn_on(ctx, policy, state, no_trial=False, seconds=None):
@@ -418,6 +462,7 @@ def start_trial(ctx, policy, state, seconds, prepared=None):
     p, files = prepared or prepare(ctx, policy, state)
     check_files(ctx, files)
     with locked(ctx.paths) as w:
+        _boot_unit_for_trial(ctx, w)
         old = trial(ctx.paths)
         before = old["before"] if old else ("on" if applied(ctx.paths) else "off")
         token = secrets.token_hex(8)
@@ -429,6 +474,7 @@ def start_trial(ctx, policy, state, seconds, prepared=None):
                 _write_json(w.trial, old)
             else:
                 _rm(w.trial)
+                _drop_trial_boot(ctx, w)
             raise GuardError("could not start the revert timer (systemd-run), so guard was not "
                              "changed")
         try:
@@ -495,9 +541,11 @@ def _restore_kept(ctx, boot=False):
 
 def _revert_locked(ctx, w, t):
     _end_trial(ctx, w)
+    problem = _drop_trial_boot(ctx, w)
     if t.get("before") == "on":
-        return "back to " + _restore_kept(ctx).replace("the ", "", 1)
-    problems = deactivate(ctx)
+        back = "back to " + _restore_kept(ctx).replace("the ", "", 1)
+        return back + (f" ({problem})" if problem else "")
+    problems = deactivate(ctx) + ([problem] if problem else [])
     return "guard is off again" + (" (" + "; ".join(problems) + ")" if problems else "")
 
 
@@ -517,6 +565,9 @@ def turn_off(ctx, disable=False):
     (message, problems)."""
     with locked(ctx.paths) as w:
         problems = deactivate(ctx)
+        problem = _drop_trial_boot(ctx, w)
+        if problem:
+            problems.append(problem)
         if disable:
             os.makedirs(w.dir, exist_ok=True)
             write_atomic(w.mode, "off\n")
@@ -529,7 +580,15 @@ def turn_off(ctx, disable=False):
 
 
 def boot(ctx):
-    with locked(ctx.paths):
+    with locked(ctx.paths) as w:
+        if os.path.exists(w.trial_boot):
+            # The machine went down during a trial while the boot unit was there only for it:
+            # the kept state is "nothing at boot", so guard off and the unit away again.
+            problems = deactivate(ctx)
+            problem = _drop_trial_boot(ctx, w)
+            problems += [problem] if problem else []
+            return ("guard is off at boot: a trial was running when the machine went down" +
+                    (" (" + "; ".join(problems) + ")" if problems else ""))
         if boot_mode(ctx.paths) == "on":
             return _restore_kept(ctx, boot=True)
         problems = deactivate(ctx)
