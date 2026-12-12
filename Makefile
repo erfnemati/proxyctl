@@ -1,0 +1,35 @@
+# Developer tasks. Nothing here needs root; container tests need Docker.
+PYTHON ?= python3
+export PYTHONPATH := $(CURDIR)/src
+
+.PHONY: help test lint check-public test-container container-clean hooks clean
+
+help:
+	@echo "make test            unit tests (no root, no network)"
+	@echo "make lint            ruff and shellcheck, when installed"
+	@echo "make check-public    look for private values in tracked files"
+	@echo "make test-container  runtime tests in Docker against a fake upstream"
+	@echo "make hooks           install the pre-commit hook (check-public)"
+
+test:
+	$(PYTHON) -m unittest discover -s tests/unit -t . $(if $(V),-v,)
+
+lint:
+	@if command -v ruff >/dev/null; then ruff check src tests tools; else echo "ruff not installed, skipped"; fi
+	@if command -v shellcheck >/dev/null; then shellcheck tools/pre-commit tests/container/*.sh; else echo "shellcheck not installed, skipped"; fi
+
+check-public:
+	$(PYTHON) tools/check_public.py
+
+test-container:
+	tests/container/run.sh
+
+container-clean:
+	tests/container/run.sh --clean
+
+hooks:
+	ln -sf ../../tools/pre-commit .git/hooks/pre-commit
+
+clean:
+	rm -rf build dist src/*.egg-info .ruff_cache
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +

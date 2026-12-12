@@ -1,0 +1,4 @@
+#!/bin/sh
+# Pre-commit hook: refuse a commit that would publish a private value (see check_public.py).
+# Install with: make hooks
+exec python3 "$(git rev-parse --show-toplevel)/tools/check_public.py"
