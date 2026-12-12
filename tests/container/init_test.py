@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, "/src/src")
 from client_test import FAILED, ME, check, px, sh, up, via  # noqa: E402
+
 from proxyctl import geo, presets  # noqa: E402
 
 CONFIG = "/etc/proxyctl/config.toml"

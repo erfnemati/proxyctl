@@ -5,8 +5,8 @@ and offline bundles). `Platform` is the only way pure code reaches services, use
 (later) the firewall and resolver. Linux is the one real backend; tests use a fake.
 """
 import os
-import subprocess
 import socket
+import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 

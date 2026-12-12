@@ -3,6 +3,7 @@ from proxyctl import doctor, tools
 from proxyctl.cli.common import Fail, add_parser, load_state, need_root, wrap
 from proxyctl.tools.base import OFF, ON, ToolError
 
+
 def _chosen(ctx, args, default=tools.NAMES):
     names = [tools.ALIASES.get(n, n) for n in args.tools] or list(default)
     users = args.user or []

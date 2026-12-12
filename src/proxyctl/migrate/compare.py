@@ -35,7 +35,7 @@ def _paths(a, b, here, out):
     elif isinstance(a, list):
         if len(a) != len(b):
             out.append(f"{here} (length)")
-        for i, (x, y) in enumerate(zip(a, b)):
+        for i, (x, y) in enumerate(zip(a, b, strict=False)):
             _paths(x, y, f"{here}/{i}", out)
     elif a != b:
         out.append(here or "/")

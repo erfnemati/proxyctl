@@ -60,6 +60,6 @@ def render(p):
         "",
         "[static]",
     ]
-    for n, (ip, host) in zip(names, p.doh):
+    for n, (ip, host) in zip(names, p.doh, strict=False):
         out += [f"  [static.'{n}']", f"  stamp = '{stamp(ip, host)}'"]
     return "\n".join(out) + "\n"

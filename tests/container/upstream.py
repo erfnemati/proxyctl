@@ -25,12 +25,12 @@ queries for ai.test and its subdomains with this host's address; every query is 
 """
 import base64
 import hashlib
-import ssl
-import struct
 import io
 import json
 import os
 import re
+import ssl
+import struct
 import subprocess
 import sys
 import threading

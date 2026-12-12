@@ -455,6 +455,7 @@ class CliTest(Base):
     def test_cli(self):
         import contextlib
         import io
+
         from proxyctl.cli import main
         out = io.StringIO()
         plat = self.ctx.platform

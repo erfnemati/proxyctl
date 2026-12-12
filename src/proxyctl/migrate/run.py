@@ -470,7 +470,7 @@ def start(ctx, trial=TRIAL):
         step = "starting"
         try:
             lines = []
-            for step, fn in (("recording the old units", _record_units),
+            for step, fn in (("recording the old units", _record_units),  # noqa: B007 - read on failure
                              ("moving the old proxyctl script aside", _old_proxyctl),
                              ("writing config.toml", _write_config),
                              ("moving the core", _move_core),

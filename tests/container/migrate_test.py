@@ -19,11 +19,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, "/src")
 sys.path.insert(0, "/src/src")
 from client_test import FAILED, UP, check, sh, up, via  # noqa: E402
+from tests.unit import legacy_tree  # noqa: E402
 
 from proxyctl import cores, settings  # noqa: E402
 from proxyctl.migrate import convert, legacy  # noqa: E402
 from proxyctl.platform.base import Paths  # noqa: E402
-from tests.unit import legacy_tree  # noqa: E402
 
 P = "/usr/bin/proxyctl --no-color"
 DIST = "/tmp/dist"
@@ -217,7 +217,8 @@ def main():
     check("run 3", "this is a trial" in out, out)
     out = pc("migrate keep")
     check("keep", "kept" in out, out)
-    check("keep: no timer", not os.path.exists("/run/fake-systemd/proxyctl-migrate-revert.timer.pid"))
+    check("keep: no timer",
+          not os.path.exists("/run/fake-systemd/proxyctl-migrate-revert.timer.pid"))
     st = json.loads(pc("guard status --json"))
     check("guard on and kept as the old one was", st["on"] and not st["trial"], str(st))
     out = pc("migrate finish")

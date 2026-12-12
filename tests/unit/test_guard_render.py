@@ -7,8 +7,8 @@ import os
 import unittest
 
 from proxyctl import settings
-from proxyctl.guard import render_files
 from proxyctl.guard import plan as gplan
+from proxyctl.guard import render_files
 from proxyctl.guard.doh import stamp
 from proxyctl.model import State
 

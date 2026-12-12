@@ -6,10 +6,9 @@ import traceback
 from proxyctl import match, pipeline
 from proxyctl.cli.common import Fail, add_parser, load_state, need_root, wrap
 from proxyctl.guard import apply as gapply
-from proxyctl.guard import checks
+from proxyctl.guard import checks, render_files
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
-from proxyctl.guard import render_files
 from proxyctl.guard import setup as gsetup
 from proxyctl.guard import wrap as gwrap
 from proxyctl.model import DnsRule

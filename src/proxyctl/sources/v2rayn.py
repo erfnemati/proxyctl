@@ -130,7 +130,7 @@ def read(db, selected=None):
     cur = db.execute("SELECT * FROM ProfileItem ORDER BY rowid")
     names = [d[0].lower() for d in cur.description]
     for n, row in enumerate(cur):
-        d = dict(zip(names, row))
+        d = dict(zip(names, row, strict=False))
         for extra in EXTRA_COLUMNS:
             raw = d.get(extra.lower())
             if not raw:
