@@ -83,6 +83,26 @@ class DnsSettings:
         return [r.name for r in self.resolver]
 
 
+def _default_git_hosts():
+    return ["github.com", "gitlab.com"]
+
+
+@dataclass
+class ToolSettings:
+    git_hosts: list = field(default_factory=_default_git_hosts)
+
+
+@dataclass
+class DoctorSettings:
+    """The real requests `doctor` makes."""
+    shell_url: str = "https://pypi.org/simple/"
+    apt_url: str = "https://download.docker.com/linux/debian/gpg"
+    git_url: str = "https://github.com/git/git.git"
+    ssh_host: str = "gitlab.com"
+    docker_image: str = "hello-world:latest"
+    claude_url: str = "https://api.anthropic.com/v1/models"
+
+
 @dataclass
 class Settings:
     mode: str = "managed"
@@ -90,6 +110,8 @@ class Settings:
     proxy: ProxySettings = field(default_factory=ProxySettings)
     guard: GuardSettings = field(default_factory=GuardSettings)
     dns: DnsSettings = field(default_factory=DnsSettings)
+    tools: ToolSettings = field(default_factory=ToolSettings)
+    doctor: DoctorSettings = field(default_factory=DoctorSettings)
 
     @property
     def managed(self):
@@ -97,6 +119,11 @@ class Settings:
 
 
 # ---------- reading ----------
+
+_PLAIN = re.compile(r"[\w.:/*\[\]-]+")
+_GIT_HOST = re.compile(r"(https?://[\w.\[\]:-]+/?|[\w.-]+)")
+_PLAIN_URL = re.compile(r"[\w.:/?=&~+@\[\]-]*[\w/\]]")
+
 
 def _take(table, key, kind, where, default):
     if key not in table:
@@ -167,7 +194,7 @@ def _url(v, name):
 
 def from_dict(d):
     """Settings from a parsed TOML document (a dict)."""
-    _no_extra(d, ("mode", "core", "proxy", "guard", "dns"), "")
+    _no_extra(d, ("mode", "core", "proxy", "guard", "dns", "tools", "doctor"), "")
     s = Settings()
     s.mode = _choice(_take(d, "mode", str, "", s.mode), MODES, "mode")
 
@@ -195,6 +222,28 @@ def from_dict(d):
         raise BadConfig("proxy.port and proxy.api_port must differ")
     s.proxy.no_proxy = _strings(_take(p, "no_proxy", list, "proxy", s.proxy.no_proxy),
                                 "proxy.no_proxy")
+    for x in s.proxy.no_proxy:   # these end up in /etc/environment, sudoers and unit files
+        if not _PLAIN.fullmatch(x):
+            raise BadConfig(f"proxy.no_proxy: '{x}' is not a host name, address or CIDR")
+
+    t = _take(d, "tools", dict, "", {})
+    _no_extra(t, ("git_hosts",), "tools")
+    s.tools.git_hosts = _strings(_take(t, "git_hosts", list, "tools", s.tools.git_hosts),
+                                 "tools.git_hosts")
+    for x in s.tools.git_hosts:
+        if not _GIT_HOST.fullmatch(x):
+            raise BadConfig(f"tools.git_hosts: '{x}' is not a host name or an http(s) URL")
+
+    q = _take(d, "doctor", dict, "", {})
+    keys = ("shell_url", "apt_url", "git_url", "ssh_host", "docker_image", "claude_url")
+    _no_extra(q, keys, "doctor")
+    for key in keys:
+        value = _take(q, key, str, "doctor", getattr(s.doctor, key))
+        if key.endswith("_url"):
+            _url(value, f"doctor.{key}")
+        if not _PLAIN_URL.fullmatch(value):
+            raise BadConfig(f"doctor.{key} has characters that do not belong there")
+        setattr(s.doctor, key, value)
 
     g = _take(d, "guard", dict, "", {})
     _no_extra(g, ("kill_switch", "allow_users", "allow_groups", "direct_allow", "block_forward",

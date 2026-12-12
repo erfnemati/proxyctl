@@ -15,6 +15,10 @@ class FakePlatform(Platform):
         self.active = False
         self.enabled = False
         self.units = {}
+        self.accounts = {}            # user -> (uid, gid, home)
+        self.programs = set()         # what which() finds
+        self.log = ""                 # the core's log
+        self.failed = set()
 
     def is_root(self):
         return False
@@ -61,7 +65,22 @@ class FakePlatform(Platform):
         return ans if ans is not None else (127, "")
 
     def which(self, name):
-        return None
+        return f"/usr/bin/{name}" if name in self.programs else None
+
+    def account(self, user):
+        return self.accounts.get(user)
+
+    def current_user(self):
+        return "alice"
+
+    def daemon_reload(self):
+        self.calls.append(("daemon-reload",))
+
+    def is_failed(self, name):
+        return name in self.failed
+
+    def unit_log(self, unit, since):
+        return self.log
 
     def firewall_check(self, ruleset_path):
         self.calls.append(("nft-check", ruleset_path))

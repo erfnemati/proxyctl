@@ -5,7 +5,7 @@
 #   tests/container/run.sh           build if needed, run
 #   tests/container/run.sh --clean   also remove the test image afterwards
 #   KEEP=1 tests/container/run.sh    leave the containers running to look around
-#   TESTS="client guard v2rayn external" (default): which *_test.py to run, in this order
+#   TESTS="client tools guard v2rayn external" (default): which *_test.py to run, in this order
 # HTTP_PROXY/HTTPS_PROXY, when set to a local proxy, are passed to the image build.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -35,7 +35,7 @@ fi
 docker network create --internal --subnet 198.51.100.0/24 "$NET" >/dev/null
 docker run -d --init --name "$UP" --network "$NET" --ip 198.51.100.10 \
   --add-host route.test:198.51.100.10 --add-host blocked.test:198.51.100.10 \
-  --add-host stream.test:198.51.100.10 \
+  --add-host stream.test:198.51.100.10 --add-host up.test:198.51.100.10 \
   -v "$REPO:/src:ro" "$IMAGE" python3 /src/tests/container/upstream.py >/dev/null
 docker run -d --init --name "$CLIENT" --network "$NET" --ip 198.51.100.20 --cap-add NET_ADMIN \
   --add-host route.test:198.51.100.10 --add-host blocked.test:198.51.100.10 \
@@ -47,7 +47,7 @@ for _ in $(seq 30); do
   sleep 1
 done
 status=0
-for t in ${TESTS:-client guard v2rayn external}; do
+for t in ${TESTS:-client tools guard v2rayn external}; do
   rc=0
   docker exec "$CLIENT" python3 "/src/tests/container/${t}_test.py" || rc=$?
   status=$((status + rc))

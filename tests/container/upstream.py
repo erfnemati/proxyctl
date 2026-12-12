@@ -15,6 +15,9 @@ HTTP on port 8080:
   /control/KEY?v=VALUE           switch release (good|new|broken|badsum), geo (v1|v2), sub (1|2)
   /seen, /log                    who fetched what (JSON), and Xray's access log
   /ca.pem                        the test CA that signed the DoH server's certificate
+  /apt/file, /repo.git/...       for the tools test: a download and a git repository (dumb HTTP)
+  /v1/models                     401, like an API asked without a key
+An sshd listens on port 22, for the ssh tool.
 
 DoH on port 443 (TLS name doh.test, certificate from a CA made at start): /dns-query answers A
 queries for ai.test and its subdomains with this host's address; every query is logged in
@@ -194,6 +197,14 @@ class Handler(BaseHTTPRequestHandler):
                     {"address": SERVER, "port": 10005, "users": [
                         {"id": UUID, "encryption": VLESS["encryption"]}]}]}}]}]
             self.send(200, json.dumps(cfg), "application/json")
+        elif path == "/v1/models":
+            self.send(401, "no key", "text/plain")
+        elif path.startswith("/repo.git/") and ".." not in path:
+            try:
+                with open(WORK + path, "rb") as f:
+                    self.send(200, f.read(), "text/plain")
+            except OSError:
+                self.send(404, "not found", "text/plain")
         elif path == "/sub/empty":
             self.send(200, "", "text/plain")
         elif path == "/repos/XTLS/Xray-core/releases/latest":
@@ -298,6 +309,21 @@ def make_certs():
     return ctx
 
 
+def make_repo():
+    """A bare repository with one commit, readable over plain HTTP."""
+    src, bare = os.path.join(WORK, "src"), os.path.join(WORK, "repo.git")
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+    for cmd in (["init", "-q", src], ["-C", src, "commit", "-q", "--allow-empty", "-m", "test"],
+                ["clone", "-q", "--bare", src, bare], ["-C", bare, "update-server-info"]):
+        subprocess.run(git + cmd, check=True, capture_output=True)
+
+
+def start_sshd():
+    os.makedirs("/run/sshd", exist_ok=True)
+    return subprocess.Popen(["/usr/sbin/sshd", "-D", "-e"], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+
+
 def xray_config():
     def vless(tag, port):
         return {"tag": tag, "listen": "0.0.0.0", "port": port, "protocol": "vless",
@@ -331,6 +357,9 @@ def main():
     for key in ("decryption", "encryption"):
         VLESS[key] = re.search(rf'"{key}": "([^"]+)"', block).group(1)
     FILES.update(build_files())
+    FILES["apt/file"] = b"a file for apt\n"
+    make_repo()
+    start_sshd()
     path = os.path.join(WORK, "server.json")
     with open(path, "w") as f:
         json.dump(xray_config(), f)

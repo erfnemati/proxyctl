@@ -10,6 +10,11 @@ port = 10808                    # HTTP and SOCKS on one port
 api_port = 10809                # core API: tells which connection "auto" picked
 no_proxy = ["localhost", "127.0.0.1", "::1", ".local"]    # the private ranges are added
 
+[tools]
+git_hosts = ["github.com", "gitlab.com"]    # hosts git (and ssh) reach through the proxy
+
+# The requests `proxyctl doctor` makes are in [doctor]; the defaults are listed in docs/config.md.
+
 [guard]
 kill_switch = "domains"         # domains: only the kill list is closed; all: everything is
 allow_users = []                # besides the core's own user

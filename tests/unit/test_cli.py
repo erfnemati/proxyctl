@@ -4,10 +4,12 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from proxyctl import cores, settings
 from proxyctl.cli import build_parser, main
 from proxyctl.platform import Paths
+from tests.unit.fakes import FakePlatform
 from tests.unit.test_links import FIXTURES, fixture_links
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,6 +21,10 @@ class CliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
+        # never the real machine: no systemctl, no sockets
+        patch = mock.patch("proxyctl.cli.common.current_platform", FakePlatform)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

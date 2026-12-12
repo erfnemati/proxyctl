@@ -159,6 +159,39 @@ class Platform(ABC):
         except KeyError:
             return None
 
+    # ----- users and services, for tools and doctor -----
+
+    def account(self, user):
+        """(uid, gid, home) of a user, or None."""
+        import pwd
+        try:
+            pw = pwd.getpwnam(user)
+        except KeyError:
+            return None
+        return pw.pw_uid, pw.pw_gid, pw.pw_dir
+
+    def current_user(self):
+        """The user who asked: the one behind sudo, else the one running this."""
+        import pwd
+        user = os.environ.get("SUDO_USER")
+        if user and user != "root":
+            return user
+        return pwd.getpwuid(os.geteuid()).pw_name
+
+    def daemon_reload(self):
+        """Make the service manager read changed unit files and drop-ins."""
+        self.run(["systemctl", "daemon-reload"])
+
+    def is_failed(self, name):
+        return self.run(["systemctl", "is-failed", "--quiet", name])[0] == 0
+
+    def unit_log(self, unit, since):
+        """The log lines of a unit since a time (seconds since the epoch), or None when the log
+        cannot be read. Lines can name servers, so callers never print them."""
+        rc, out = self.run(["journalctl", "-u", unit, "--since", f"@{int(since)}", "-o", "cat",
+                            "--no-pager"])
+        return out if rc == 0 else None
+
     # ----- guard hooks -----
 
     @abstractmethod

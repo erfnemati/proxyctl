@@ -48,7 +48,7 @@ class LinuxPlatform(Platform):
                     return False
         except FileNotFoundError:
             pass
-        os.makedirs(self.paths.units, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + ".new"
         with open(tmp, "w") as f:
             f.write(text)

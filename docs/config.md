@@ -33,6 +33,26 @@ list, geo sources) is not here but in `/var/lib/proxyctl/state.json`, written on
 | `api_port` | `10809` | the core's API (routing service only), which tells which connection `auto` picked |
 | `no_proxy` | `["localhost", "127.0.0.1", "::1", ".local"]` | names tools reach directly; the private ranges are added |
 
+## `[tools]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `git_hosts` | `["github.com", "gitlab.com"]` | hosts `tools on git` sends through the proxy (a host name, or an `http(s)://` URL) and `tools on ssh` covers |
+
+## `[doctor]`
+
+The real requests `proxyctl doctor` makes. Change them when a default is not reachable from where
+you are.
+
+| Key | Default | Proves |
+|---|---|---|
+| `shell_url` | `https://pypi.org/simple/` | the `/etc/environment` variables |
+| `apt_url` | `https://download.docker.com/linux/debian/gpg` | apt |
+| `git_url` | `https://github.com/git/git.git` | git |
+| `ssh_host` | `gitlab.com` | ssh |
+| `docker_image` | `hello-world:latest` | Docker (pulled, and removed again when it was not there) |
+| `claude_url` | `https://api.anthropic.com/v1/models` | Claude Code; asked without a key, so 401 is the good answer |
+
 ## `[guard]`
 
 Used from step 7 of the plan on; validated now.

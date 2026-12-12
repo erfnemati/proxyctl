@@ -28,7 +28,8 @@ ALLOWED_HOSTS = {  # public-ok
     "www.gstatic.com", "cachefly.cachefly.net", "cloudflare-dns.com", "dns.google",
     "xtls.github.io", "deb.debian.org", "security.debian.org", "pypi.org", "docs.python.org",
     "www.debian.org", "keepachangelog.com", "semver.org", "opensource.org", "docs.astral.sh",
-    "localhost",
+    "download.docker.com", "gitlab.com", "api.anthropic.com", "registry-1.docker.io",
+    "platform.claude.com", "localhost",
 }
 ALLOWED_SUFFIXES = (".example.com", ".example.org", ".example.net",  # public-ok
                     ".example", ".test", ".invalid", ".localhost", ".local", ".lan", ".internal")
@@ -62,6 +63,8 @@ def ip_ok(text, prefix):
         return ip.is_loopback or ip in ipaddress.ip_network("2001:db8::/32") or ip.is_private
     if text in PUBLIC_IPS or ip.is_loopback or any(ip in n for n in DOC_NETS):
         return True
+    if prefix is not None and int(prefix) <= 1:
+        return True  # everything, or half of everything: what a full tunnel routes
     if prefix is not None:
         try:
             net = ipaddress.ip_network(f"{text}/{prefix}")  # strict: host bits must be zero

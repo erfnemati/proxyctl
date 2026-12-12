@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 from proxyctl import match
+from proxyctl.guard.env import full_tunnel_warnings
 from proxyctl.guard.plan import DOH
 
 CONNECT = ("import socket, sys\n"
@@ -81,4 +82,5 @@ def run(ctx, policy, plan, port=443):
             out.append((True, f"{host} resolves ({how})"))
         else:
             out.append((False, f"{host} does not resolve ({how})"))
+    out += [(None, text) for text in full_tunnel_warnings(ctx.paths, plat)]
     return out

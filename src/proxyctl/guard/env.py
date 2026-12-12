@@ -7,6 +7,7 @@ import grp
 import json
 import os
 import pwd
+import re
 
 from proxyctl import geo
 from proxyctl.guard.plan import Env, geosite_needed
@@ -124,6 +125,60 @@ def wireguard_endpoints(paths, connections):
                 if host:
                     out.append(host)
     return out
+
+
+# ---------- full-tunnel WireGuard ----------
+
+def _is_everything(allowed):
+    """True when a WireGuard peer's allowed addresses cover all of IPv4 or all of IPv6."""
+    nets = {a.strip() for a in re.split(r"[;,]", allowed) if a.strip()}
+    return bool(nets & {"0.0.0.0/0", "::/0"}) or {"0.0.0.0/1", "128.0.0.0/1"} <= nets \
+        or {"::/1", "8000::/1"} <= nets
+
+
+def full_tunnels(paths):
+    """Names of WireGuard connections that route everything: NetworkManager keyfiles and
+    wg-quick configs (not those with `Table = off`, which add no routes)."""
+    out = []
+    d = paths.under("etc/NetworkManager/system-connections")
+    for f in _list(d):
+        lines = [ln.strip() for ln in (read(os.path.join(d, f)) or "").splitlines()]
+        if "type=wireguard" not in lines:
+            continue
+        if any(ln.startswith("allowed-ips=") and _is_everything(ln.split("=", 1)[1])
+               for ln in lines):
+            name = next((ln[3:] for ln in lines if ln.startswith("id=")), f)
+            out.append(name)
+    d = paths.under("etc/wireguard")
+    for f in _list(d):
+        if not f.endswith(".conf"):
+            continue
+        pairs = [[x.strip() for x in ln.split("#")[0].split("=", 1)]
+                 for ln in (read(os.path.join(d, f)) or "").splitlines() if "=" in ln]
+        if any(k.lower() == "table" and v.lower() == "off" for k, v in pairs):
+            continue
+        allowed = ",".join(v for k, v in pairs if k.lower() == "allowedips")
+        if _is_everything(allowed):
+            out.append(f[:-len(".conf")])
+    return out
+
+
+def _list(directory):
+    try:
+        return sorted(os.listdir(directory))
+    except OSError:
+        return []
+
+
+def full_tunnel_warnings(paths, platform):
+    """One line per full-tunnel connection: it carries the proxy's own traffic too."""
+    names = full_tunnels(paths)
+    if not names:
+        return []
+    up = set(active_connections(platform))
+    return [f"WireGuard connection {n}{' (up now)' if n in up else ''} routes everything, so it "
+            "also carries the proxy's own traffic; limit its AllowedIPs if the proxy should go "
+            "out directly" for n in names]
 
 
 def ipv6_lo():

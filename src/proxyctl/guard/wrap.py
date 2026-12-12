@@ -19,6 +19,7 @@ import pwd
 import re
 import shlex
 
+from proxyctl.asuser import run_as
 from proxyctl.guard.apply import GuardError, Where
 
 MARK = "X-proxyctl-wrap=true"
@@ -121,28 +122,8 @@ def plan_files(paths, home, group, exe=None):
 
 
 def as_user(uid, gid, fn):
-    """Run fn() in a child process with the user's ids (in-process when we are that user).
-    Returns its exit status: 0 ok."""
-    if os.geteuid() == uid:
-        try:
-            fn()
-            return 0
-        except OSError:
-            return 1
-    pid = os.fork()
-    if pid == 0:
-        code = 1
-        try:
-            os.setgroups([])
-            os.setgid(gid)
-            os.setuid(uid)
-            fn()
-            code = 0
-        except BaseException:   # noqa: BLE001 - the child must always exit here
-            code = 1
-        finally:
-            os._exit(code)
-    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    """Run fn() with the user's ids. Returns its exit status: 0 ok."""
+    return run_as(uid, gid, lambda: fn() and None)[0]
 
 
 def _write_files(home, files):
