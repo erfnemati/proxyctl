@@ -35,9 +35,9 @@ def render(p, lists_path):
     ]
     if p.listen6:
         out.append("listen-address=::1")
+    # dnsmasq runs as its own user (the unit's User=), with the capabilities for port 53 and
+    # the kill sets, so it has no user to change to.
     out += ["bind-interfaces", "no-resolv", "no-poll", "no-hosts", "pid-file="]
-    if p.dns_user:
-        out.append(f"user={p.dns_user}")
     out += ["domain-needed", "cache-size=4096", "edns-packet-max=1232", "log-facility=-",
             f"conf-file={lists_path}"]
     out += _lines(p.entries, p.table)

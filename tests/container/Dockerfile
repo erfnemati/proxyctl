@@ -1,5 +1,6 @@
 # Test image for `make test-container`: Debian 13 with Python, a pinned Xray release (checked
-# against its SHA-256) and a stand-in for systemctl. The same image runs the fake upstream and
+# against its SHA-256), guard's programs (nftables, dnsmasq, dnscrypt-proxy) and stand-ins for
+# systemctl and systemd-run. The same image runs the fake upstream and
 # the client. Build it with --network host only if the build needs a local HTTP proxy.
 FROM debian:trixie-slim AS fetch
 ARG http_proxy
@@ -16,13 +17,15 @@ FROM debian:trixie-slim
 ARG http_proxy
 ARG https_proxy
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-      python3 curl ca-certificates procps iproute2 systemd \
+      python3 curl ca-certificates procps iproute2 systemd nftables dnsmasq-base \
+      dnscrypt-proxy openssl sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=fetch /Xray-linux-64.zip /opt/proxyctl-test/Xray-linux-64.zip
 RUN python3 -c "import zipfile; zipfile.ZipFile('/opt/proxyctl-test/Xray-linux-64.zip').extract('xray', '/opt/proxyctl-test')" \
     && chmod 755 /opt/proxyctl-test/xray
 # systemd itself does not run in an unprivileged container; this stand-in starts the units.
 COPY fake_systemctl.py /usr/local/bin/systemctl
-RUN chmod 755 /usr/local/bin/systemctl \
+COPY fake_systemd_run.py /usr/local/bin/systemd-run
+RUN chmod 755 /usr/local/bin/systemctl /usr/local/bin/systemd-run \
     && printf '#!/bin/sh\nPYTHONPATH=/src/src exec python3 -m proxyctl "$@"\n' > /usr/local/bin/proxyctl \
     && chmod 755 /usr/local/bin/proxyctl

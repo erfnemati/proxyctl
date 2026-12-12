@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """A small stand-in for systemctl in the test container, where systemd cannot run without
---privileged. It reads [Service] User, Group, Environment and ExecStart of units in
-/etc/systemd/system and starts them as background processes. Restart=, the sandbox options and
-start limits are not emulated: a unit that exits stays down, which is what the rollback tests
-need. Supported: daemon-reload, start, stop, restart, reset-failed, enable, disable,
-is-active, is-enabled, status.
+--privileged. It reads [Service] User, Group, Environment, AmbientCapabilities and ExecStart of
+units in /etc/systemd/system and starts them as background processes (ambient capabilities
+through setpriv). Restart=, the sandbox options and start limits are not emulated: a unit that
+exits stays down, which is what the rollback tests need. Timers are the processes that the
+stand-in systemd-run (fake_systemd_run.py) leaves; path units are only marked enabled.
+Supported: daemon-reload, start, stop, restart, reset-failed, enable, disable, is-active,
+is-enabled, status.
 """
 import grp
 import os
@@ -19,7 +21,7 @@ RUN = "/run/fake-systemd"
 
 
 def unit_file(name):
-    if not name.endswith(".service"):
+    if not name.endswith((".service", ".timer", ".path")):
         name += ".service"
     return name, os.path.join(UNITS, name)
 
@@ -65,6 +67,8 @@ def pid_of(name):
 def start(name, path):
     if pid_of(name):
         return 0
+    if name.endswith((".timer", ".path")):
+        return 0
     if not os.path.exists(path):
         print(f"Unit {name} not found.", file=sys.stderr)
         return 5
@@ -88,6 +92,15 @@ def start(name, path):
         os.dup2(devnull, 0)
         env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
         env.update(svc["env"])
+        caps = [c.lower().replace("cap_", "") for c in svc.get("AmbientCapabilities", "").split()]
+        if caps and svc.get("User"):
+            # setpriv keeps the capabilities across the change of user, as systemd does.
+            pw = pwd.getpwnam(svc["User"])
+            gid = grp.getgrnam(svc["Group"]).gr_gid if svc.get("Group") else pw.pw_gid
+            plus = ",".join("+" + c for c in caps)
+            argv = ["/usr/bin/setpriv", f"--reuid={pw.pw_uid}", f"--regid={gid}",
+                    "--clear-groups", f"--inh-caps={plus}", f"--ambient-caps={plus}", "--"] + argv
+            svc = dict(svc, User="", Group="")
         if svc.get("Group"):
             gid = grp.getgrnam(svc["Group"]).gr_gid
             os.setgroups([])

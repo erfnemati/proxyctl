@@ -35,6 +35,7 @@ class Context:
     wait_seconds: float = 10.0
     settle_seconds: float = 1.0
     notes: list = field(default_factory=list)
+    config_error: str | None = None   # set when a lenient command runs on default settings
 
 
 def _group_id(name):

@@ -14,9 +14,16 @@ HTTP on port 8080:
   /geo/VERSION/FILE[.sha256sum]  geo files; VERSION is v1, v2, extra, bad or current
   /control/KEY?v=VALUE           switch release (good|new|broken|badsum), geo (v1|v2), sub (1|2)
   /seen, /log                    who fetched what (JSON), and Xray's access log
+  /ca.pem                        the test CA that signed the DoH server's certificate
+
+DoH on port 443 (TLS name doh.test, certificate from a CA made at start): /dns-query answers A
+queries for ai.test and its subdomains with this host's address; every query is logged in
+/seen as ["client", "doh NAME"], so a test can tell that DoH went through the proxy.
 """
 import base64
 import hashlib
+import ssl
+import struct
 import io
 import json
 import os
@@ -217,6 +224,80 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(404, "not found", "text/plain")
 
 
+DOH_ANSWERS = {"ai.test": HOST}
+
+
+def dns_answer(query, client):
+    """A DNS response to a query: A records for the names in DOH_ANSWERS (and below them),
+    an empty answer for other types, NXDOMAIN for other names."""
+    qid = query[:2]
+    i, labels = 12, []
+    while query[i]:
+        n = query[i]
+        labels.append(query[i + 1:i + 1 + n].decode())
+        i += 1 + n
+    qtype = struct.unpack(">H", query[i + 1:i + 3])[0]
+    question = query[12:i + 5]
+    name = ".".join(labels).lower()
+    addr = next((a for d, a in DOH_ANSWERS.items() if name == d or name.endswith("." + d)), None)
+    with LOCK:
+        SEEN.append([client, "doh " + name])
+    rcode = 0 if addr else 3
+    answers = b""
+    if addr and qtype == 1:
+        answers = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + bytes(
+            int(x) for x in addr.split("."))
+    header = qid + struct.pack(">HHHHH", 0x8180 | rcode, 1, 1 if answers else 0, 0, 0)
+    return header + question + answers
+
+
+class DohHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, query):
+        body = dns_answer(query, self.client_address[0])
+        self.send_response(200)
+        self.send_header("Content-Type", "application/dns-message")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        self.reply(self.rfile.read(n))
+
+    def do_GET(self):
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+        data = q.get("dns", "")
+        self.reply(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))
+
+
+def make_certs():
+    """A test CA and a certificate for doh.test signed by it (made fresh at every start)."""
+    d = os.path.join(WORK, "tls")
+    os.makedirs(d, exist_ok=True)
+
+    def ssl_cmd(*args):
+        subprocess.run(["openssl", *args], cwd=d, check=True, capture_output=True)
+
+    ssl_cmd("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out",
+            "ca.pem", "-days", "2", "-subj", "/CN=proxyctl test CA")
+    ssl_cmd("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr",
+            "-subj", "/CN=doh.test")
+    with open(os.path.join(d, "ext"), "w") as f:
+        f.write("subjectAltName=DNS:doh.test\n")
+    ssl_cmd("x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+            "-CAcreateserial", "-out", "srv.pem", "-days", "2", "-extfile", "ext")
+    with open(os.path.join(d, "ca.pem"), "rb") as f:
+        FILES["ca.pem"] = f.read()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(os.path.join(d, "srv.pem"), os.path.join(d, "srv.key"))
+    return ctx
+
+
 def xray_config():
     def vless(tag, port):
         return {"tag": tag, "listen": "0.0.0.0", "port": port, "protocol": "vless",
@@ -257,6 +338,9 @@ def main():
                             stdout=open(os.path.join(WORK, "xray.out"), "w"),
                             stderr=subprocess.STDOUT)
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
+    doh = ThreadingHTTPServer(("0.0.0.0", 443), DohHandler)
+    doh.socket = make_certs().wrap_socket(doh.socket, server_side=True)
+    threading.Thread(target=doh.serve_forever, daemon=True).start()
     print("upstream ready", flush=True)
     try:
         server.serve_forever()

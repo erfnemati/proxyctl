@@ -9,6 +9,8 @@ import textwrap
 from proxyctl import cores, pipeline, settings
 from proxyctl.cores.base import CoreError
 from proxyctl.geo import GeoError
+from proxyctl.guard.apply import GuardError
+from proxyctl.guard.plan import PlanError
 from proxyctl.links import LinkError
 from proxyctl.match import BadMatch
 from proxyctl.model import Invalid
@@ -27,7 +29,7 @@ class Fail(Exception):
 
 # Errors from the lower layers that are already safe to print.
 SAFE_ERRORS = (Fail, Invalid, BadConfig, StoreError, ApplyError, CoreError, PlatformError,
-               BadMatch, LinkError, NetError, GeoError, SubError)
+               BadMatch, LinkError, NetError, GeoError, SubError, GuardError, PlanError)
 
 
 # ---------- output ----------
@@ -124,13 +126,24 @@ def add_parser(sp, name, help, description=None, examples=None, **kw):
 # ---------- context ----------
 
 def make_context(args, out):
+    """The context for a command. Commands marked `lenient` (guard off, disable, revert,
+    boot, status) run with default settings when config.toml cannot be read, so a broken
+    config never keeps guard on."""
     root = getattr(args, "root", None) or "/"
     paths = Paths(os.path.abspath(root))
-    s = settings.load(paths.config)
+    config_error = None
+    try:
+        s = settings.load(paths.config)
+    except BadConfig as e:
+        if not getattr(args, "lenient", False):
+            raise
+        s, config_error = settings.Settings(), str(e)
     plat = current_platform(paths)
     core = cores.get(s.core.kind, paths)
     store = Store(paths.state, paths.lock)
-    return Context(paths, s, plat, core, store, say=out.say)
+    ctx = Context(paths, s, plat, core, store, say=out.say)
+    ctx.config_error = config_error
+    return ctx
 
 
 def need_root(ctx):

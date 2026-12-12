@@ -5,6 +5,7 @@
 #   tests/container/run.sh           build if needed, run
 #   tests/container/run.sh --clean   also remove the test image afterwards
 #   KEEP=1 tests/container/run.sh    leave the containers running to look around
+#   TESTS="client guard" (default)    which *_test.py to run, in order (each needs the ones before)
 # HTTP_PROXY/HTTPS_PROXY, when set to a local proxy, are passed to the image build.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -22,10 +23,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 KEEP= cleanup
 
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+# Rebuild when the Dockerfile or the stand-ins changed since the image was built.
+inputs=$(cat "$HERE/Dockerfile" "$HERE"/fake_*.py | sha256sum | cut -c1-16)
+have=$(docker image inspect -f '{{ index .Config.Labels "proxyctl.inputs" }}' "$IMAGE" 2>/dev/null || true)
+if [ "$have" != "$inputs" ]; then
   proxy=${HTTPS_PROXY:-${https_proxy:-}}
   docker build --network host --build-arg "http_proxy=${HTTP_PROXY:-${http_proxy:-}}" \
-    --build-arg "https_proxy=$proxy" -t "$IMAGE" "$HERE"
+    --build-arg "https_proxy=$proxy" --label "proxyctl.inputs=$inputs" -t "$IMAGE" "$HERE"
 fi
 
 docker network create --internal --subnet 198.51.100.0/24 "$NET" >/dev/null
@@ -43,7 +47,11 @@ for _ in $(seq 30); do
   sleep 1
 done
 status=0
-docker exec "$CLIENT" python3 /src/tests/container/client_test.py || status=$?
+for t in ${TESTS:-client guard}; do
+  rc=0
+  docker exec "$CLIENT" python3 "/src/tests/container/${t}_test.py" || rc=$?
+  status=$((status + rc))
+done
 if [ "${1:-}" = "--clean" ]; then
   cleanup
   docker rmi "$IMAGE" >/dev/null
