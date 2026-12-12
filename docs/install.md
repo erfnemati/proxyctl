@@ -15,6 +15,8 @@ You need one file, `proxyctl_0.1.0_all.deb`. It is the same file for every CPU.
   them: `sha256sum -c SHA256SUMS`.
 - Otherwise build it from the source. This needs only `python3` and `make`:
 
+      git clone https://github.com/erfnemati/proxyctl.git
+      cd proxyctl
       make deb            # writes dist/proxyctl_0.1.0_all.deb
 
 ## Install it
