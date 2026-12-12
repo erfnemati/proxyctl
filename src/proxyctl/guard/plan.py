@@ -171,14 +171,15 @@ def _is_ip(text):
         return False
 
 
-def _split46(items):
+def split46(items):
+    """(IPv4 items, IPv6 items) of addresses and CIDRs."""
     v4, v6 = [], []
     for x in items:
         (v6 if ":" in x else v4).append(x)
     return v4, v6
 
 
-def _under(name, domains):
+def under(name, domains):
     """The domain in `domains` that `name` equals or is under, or None."""
     labels = name.split(".")
     for i in range(len(labels)):
@@ -318,7 +319,7 @@ def build(policy, env):
             continue
         names, _ = _names_of(rule["match"], env, notes, f"DNS rule {i}")
         for name, geo in names:
-            if _under(name, kill_set):
+            if under(name, kill_set):
                 dropped += 1
                 continue
             add(name, ups, why, geosite=geo)
@@ -340,8 +341,3 @@ def build(policy, env):
     p.dns_targets = list(dict.fromkeys(targets))
     p.notes = list(dict.fromkeys(notes))
     return p
-
-
-def split46(items):
-    """(IPv4 items, IPv6 items) of addresses and CIDRs."""
-    return _split46(items)

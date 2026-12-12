@@ -1437,7 +1437,8 @@ Examples:
 
 ```
 proxyctl bundle create /tmp/srv.tar --arch arm64 --with-connections
-tar -xf srv.tar proxyctl_0.1.0_all.deb && apt install ./proxyctl_0.1.0_all.deb
+tar -xf srv.tar proxyctl_0.1.0_all.deb
+apt install --no-install-recommends ./proxyctl_0.1.0_all.deb
 proxyctl bundle apply srv.tar
 ```
 
@@ -1470,7 +1471,7 @@ proxyctl bundle apply FILE
 
 ## proxyctl migrate
 
-For machines set up with the earlier scripts (an Xray manager under /usr/local, a guard script with /etc/netguard and a tools script). `plan` changes nothing; `run` switches over as a trial that goes back by itself unless kept; `rollback` goes back until `finish`. Until the old script is moved aside, call this proxyctl as /usr/bin/proxyctl.
+For machines set up with the older scripts (an Xray manager under /usr/local, a guard script with /etc/netguard and a tools script). `plan` changes nothing; `run` switches over as a trial that goes back by itself unless kept; `rollback` goes back until `finish`. Until the old script is moved aside, call this proxyctl as /usr/bin/proxyctl.
 
 ```
 proxyctl migrate ACTION ...

@@ -2,7 +2,7 @@
 
 ## Status
 
-Steps 1 to 13 of `docs/plan.md` section 13 are done. Steps 14 (docs, cleanup, 0.1.0) and 15 (real machines) are not started.
+Steps 1 to 14 of `docs/plan.md` section 13 are done. Step 15 (real machines) is not started.
 
 | Step | State |
 |---|---|
@@ -19,6 +19,7 @@ Steps 1 to 13 of `docs/plan.md` section 13 are done. Steps 14 (docs, cleanup, 0.
 | 11 Presets, `init`, `config`, `--json`, completion, `gen_docs.py`, man pages | done; unit tests (completion in real bash, zsh and fish), `init_test.py`. The presets' real geo files were never downloaded |
 | 12 `.deb`, upgrade, removal, `bundle` | done; `tools/build_deb.py`, `packaging/debian/`, unit tests, `package_test.py` (install, upgrade with guard on, remove, purge, a clean machine from a bundle) with the stand-in systemd |
 | 13 `migrate` | done; synthetic old installs (`tests/unit/legacy_tree.py`, the guard stand-in in `tests/fixtures/legacy/`), unit tests, `migrate_test.py` (plan, run + rollback, trial running out, a new core that fails, keep, finish). Never run against a real old install |
+| 14 Guides, cleanup, 0.1.0 | done: the guides in `docs/`, `CHANGELOG.md`, `AGENTS.md`; version 0.1.0, not tagged |
 
 What later steps need to know, and the hooks already in place for them:
 
@@ -46,7 +47,8 @@ What later steps need to know, and the hooks already in place for them:
 ## Where things are
 
 - `src/proxyctl/model.py` (state dataclasses, names), `settings.py` (config.toml),
-  `store.py` (state.json, lock, schema upgrades), `match.py` (matchers).
+  `store.py` (state.json, lock, schema upgrades), `match.py` (matchers), `files.py` (atomic
+  write).
 - `links.py` (share links <-> `Endpoint`, `add_to_state`), `cores/base.py` (Core interface,
   side-by-side versions), `cores/xray.py` (rendering, unit, unpacking releases).
 - `pipeline.py`: `Context`, `apply()` (render, test, swap, restart, verify, roll back, save) and

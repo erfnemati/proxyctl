@@ -28,11 +28,13 @@ import shutil
 import sys
 import time
 
-from proxyctl import guard
+from proxyctl import geo, guard
+from proxyctl.files import write_atomic
 from proxyctl.guard import dnsmasq, doh, units
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
 from proxyctl.guard.env import RESOLV_MARK
+from proxyctl.store import StoreError
 
 FILES = (guard.NFT_FILE, dnsmasq.MAIN, dnsmasq.LISTS, doh.FILE)
 NM_RESOLV = "run/NetworkManager/resolv.conf"
@@ -62,7 +64,7 @@ class Where:
         return os.path.join(self.dir, name)
 
 
-def _read_json(path):
+def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -70,17 +72,8 @@ def _read_json(path):
         return None
 
 
-def _write(path, text, mode=0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
-
-
 def _write_json(path, data, mode=0o600):
-    _write(path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode)
+    write_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode)
 
 
 def _rm(path):
@@ -111,15 +104,15 @@ def boot_mode(paths):
 
 
 def applied(paths):
-    return _read_json(Where(paths).applied)
+    return read_json(Where(paths).applied)
 
 
 def trial(paths):
-    return _read_json(Where(paths).trial)
+    return read_json(Where(paths).trial)
 
 
 def kept(paths):
-    return _read_json(Where(paths).kept)
+    return read_json(Where(paths).kept)
 
 
 def settings_digest(policy):
@@ -171,7 +164,7 @@ def check_files(ctx, files):
         if name == dnsmasq.MAIN:
             text = text.replace(f"conf-file={w.file(dnsmasq.LISTS)}",
                                 f"conf-file={os.path.join(d, dnsmasq.LISTS)}")
-        _write(os.path.join(d, name), text, 0o644)
+        write_atomic(os.path.join(d, name), text, 0o644)
     plat = ctx.platform
     try:
         if not plat.firewall_check(os.path.join(d, guard.NFT_FILE)):
@@ -218,8 +211,8 @@ def record_resolv(paths):
         return      # ours already (guard was on when the machine went down): nothing to keep
     os.makedirs(w.dir, exist_ok=True)
     if os.path.islink(rc):
-        _write(w.resolv_link, os.readlink(rc), 0o644)
-    _write(w.resolv_orig, text or "", 0o644)
+        write_atomic(w.resolv_link, os.readlink(rc), 0o644)
+    write_atomic(w.resolv_orig, text or "", 0o644)
 
 
 def _put_file(path, text):
@@ -271,7 +264,7 @@ def restore_resolv(paths):
             os.unlink(rc)
         os.symlink(link, rc)
     elif orig is not None:
-        nm = genv.read(paths.under(NM_RESOLV)) if (_read_json(w.setup) or {}).get("nm") else None
+        nm = genv.read(paths.under(NM_RESOLV)) if (read_json(w.setup) or {}).get("nm") else None
         _put_file(rc, nm or orig)
     else:
         text = genv.read(rc) or ""
@@ -305,7 +298,7 @@ def activate(ctx, policy, files, plan, boot=False):
     os.makedirs(w.dir, mode=0o755, exist_ok=True)
     record_resolv(ctx.paths)
     nft_new = w.file(guard.NFT_FILE) + ".new"
-    _write(nft_new, files[guard.NFT_FILE], 0o600)
+    write_atomic(nft_new, files[guard.NFT_FILE], 0o600)
     if not plat.firewall_apply(nft_new):
         _rm(nft_new)
         raise GuardError("nft did not load the rules")
@@ -314,7 +307,7 @@ def activate(ctx, policy, files, plan, boot=False):
     for name in (dnsmasq.MAIN, dnsmasq.LISTS, doh.FILE):
         path = w.file(name)
         if genv.read(path) != files[name]:
-            _write(path, files[name], 0o644)
+            write_atomic(path, files[name], 0o644)
             changed.add(name)
     unit_changed = ensure_units(ctx, plan)
     if unit_changed or doh.FILE in changed or not plat.is_active(units.DOH):
@@ -370,9 +363,9 @@ def save_kept(ctx, policy, files):
     w = Where(ctx.paths)
     _write_json(w.kept, policy)
     for name in FILES:
-        _write(os.path.join(w.last_good, name), files[name], 0o600 if name == guard.NFT_FILE
-               else 0o644)
-    _write(w.mode, "on\n")
+        write_atomic(os.path.join(w.last_good, name), files[name],
+                     0o600 if name == guard.NFT_FILE else 0o644)
+    write_atomic(w.mode, "on\n")
     install_boot_units(ctx, policy)
 
 
@@ -386,7 +379,6 @@ def install_boot_units(ctx, policy):
     if ctx.settings.managed:
         watch.append(ctx.paths.core_config)
     for source, _cat in gplan.geosite_needed(policy):
-        from proxyctl import geo
         watch.append(os.path.join(ctx.paths.geo, geo.file_name("geosite", source)))
     watch = list(dict.fromkeys(watch))
     plat.install_unit(units.REFRESH, units.refresh(cmd))
@@ -469,7 +461,6 @@ def keep(ctx):
 def _restore_kept(ctx, boot=False):
     """Apply the kept rules (rendered again; else the last kept files as they are); off when
     neither works. Returns what happened, for the log."""
-    from proxyctl.store import StoreError
     k = kept(ctx.paths)
     if k is not None:
         try:
@@ -528,7 +519,7 @@ def turn_off(ctx, disable=False):
         problems = deactivate(ctx)
         if disable:
             os.makedirs(w.dir, exist_ok=True)
-            _write(w.mode, "off\n")
+            write_atomic(w.mode, "off\n")
     if disable:
         return "guard is off, also after reboots (proxyctl guard on to undo)", problems
     if boot_mode(ctx.paths) == "on":
@@ -561,8 +552,8 @@ def refresh(ctx, state):
         warnings = activate(ctx, policy, files, p)
         if trial(ctx.paths) is None and kept(ctx.paths) is not None:
             for name in FILES:
-                _write(os.path.join(w.last_good, name), files[name],
-                       0o600 if name == guard.NFT_FILE else 0o644)
+                write_atomic(os.path.join(w.last_good, name), files[name],
+                             0o600 if name == guard.NFT_FILE else 0o644)
     return ["guard refreshed"], p.notes + warnings
 
 
@@ -590,7 +581,7 @@ def apply_rules(ctx, state, check_only=False):
 def pass_through_resolv(paths):
     """While guard is off and NetworkManager was told to leave resolv.conf alone (guard setup),
     hand NetworkManager's current DNS on, as it would itself."""
-    if not (_read_json(Where(paths).setup) or {}).get("nm"):
+    if not (read_json(Where(paths).setup) or {}).get("nm"):
         return
     nm = genv.read(paths.under(NM_RESOLV))
     if nm and genv.read(paths.resolv_conf) != nm and not os.path.islink(paths.resolv_conf):

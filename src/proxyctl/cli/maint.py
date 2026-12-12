@@ -17,7 +17,7 @@ from proxyctl.cli.common import (
     test_text,
     warn_dangling,
 )
-from proxyctl.model import GEO_SOURCE_RE, Subscription, name_ok, slug
+from proxyctl.model import GEO_SOURCE_RE, Subscription, name_ok, slug, unpinned_lines
 
 
 def _save_after(ctx, out, fn):
@@ -103,14 +103,14 @@ def cmd_geo_list(ctx, args, out):
                     f"{r['version'] or '-'}" + ("" if r["url"] else "  (no update URL)")))
 
 
-def _geo_name(name):
+def _checked_geo_name(name):
     if not GEO_SOURCE_RE.fullmatch(name):
         raise Fail("a geo source name is lower-case letters, digits, '_' and '-'")
     return name
 
 
 def cmd_geo_add(ctx, args, out):
-    name = _geo_name(args.name)
+    name = _checked_geo_name(args.name)
     if not args.geosite and not args.geoip:
         raise Fail("give --geosite and/or --geoip (a URL or a file)")
     _save_after(ctx, out, lambda s: updates.install_geo(
@@ -145,8 +145,7 @@ def cmd_geo_search(ctx, args, out):
 
 def cmd_sub_list(ctx, args, out):
     state = load_state(ctx)
-    rows = {n: [c.name for c in state.connections
-                if c.origin.kind == "sub" and c.origin.ref == n] for n in state.subscriptions}
+    rows = {n: [c.name for c in state.from_origin("sub", n)] for n in state.subscriptions}
     if out.as_json:
         out.json([{"name": n, "connections": cs} for n, cs in rows.items()])
         return
@@ -170,6 +169,7 @@ def _apply_subs(ctx, out, names_of):
 def cmd_sub_add(ctx, args, out):
     if "://" not in args.url:
         raise Fail("that is not a URL")
+
     def names_of(state):
         base = slug(args.name or "sub") or "sub"
         if not name_ok(base):
@@ -203,13 +203,12 @@ def cmd_sub_remove(ctx, args, out):
     def fn(state):
         if args.name not in state.subscriptions:
             raise Fail(f"no such subscription: {args.name}")
-        mine = [c.name for c in state.connections
-                if c.origin.kind == "sub" and c.origin.ref == args.name]
+        mine = [c.name for c in state.from_origin("sub", args.name)]
         if len(mine) == len(state.connections) and mine and ctx.settings.managed:
             raise Fail("that would leave no connections; add another one first")
         del state.subscriptions[args.name]
         gone = state.remove(mine)
-        return ([f"unpinned port {p} (it went through {n})" for p, n in sorted(gone.items())]
+        return (unpinned_lines(gone)
                 + [f"removed subscription {args.name} and its {len(mine)} connections"])
 
     warn_dangling(change(ctx, out, fn), out)

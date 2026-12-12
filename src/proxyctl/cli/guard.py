@@ -1,4 +1,5 @@
 """guard ..., guard kill ..., dns ...: the kill switch and split DNS."""
+import argparse
 import os
 import traceback
 
@@ -326,7 +327,7 @@ def cmd_dns_add(ctx, args, out):
         lines = []
         for m in ms:
             pm = match.parse(m)
-            if pm.kind in (match.DOMAIN, match.FULL) and gplan._under(pm.value, kill):
+            if pm.kind in (match.DOMAIN, match.FULL) and gplan.under(pm.value, kill):
                 lines.append(f"note: {m} is on or under the kill list, which wins")
         return lines
 
@@ -391,7 +392,7 @@ def register(sp):
     add_parser(gsp, "disable", "turn guard off, also after reboots").set_defaults(
         fn=cmd_off, lenient=True)
     p = add_parser(gsp, "revert", "end a trial now: back to the kept rules, or off")
-    p.add_argument("--timer", metavar="TOKEN", help=argparse_suppress())
+    p.add_argument("--timer", metavar="TOKEN", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_revert, lenient=True)
     add_parser(gsp, "check", "real requests that prove guard works").set_defaults(fn=cmd_check)
     add_parser(gsp, "refresh", "rebuild the DNS rules for the network as it is now (hooks run "
@@ -458,8 +459,3 @@ def register(sp):
     p = add_parser(dsp, "which", "which DNS answers a name, and why")
     p.add_argument("name", metavar="NAME")
     p.set_defaults(fn=cmd_dns_which)
-
-
-def argparse_suppress():
-    import argparse
-    return argparse.SUPPRESS

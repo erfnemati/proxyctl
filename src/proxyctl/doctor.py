@@ -31,7 +31,7 @@ from proxyctl.tools.base import (
     proxy_url,
 )
 
-OK, FAIL, OFF_, SKIP, NOTE = "ok", "FAIL", "off", "skip", "note"
+OK, FAIL, NOT_ON, SKIP, NOTE = "ok", "FAIL", "off", "skip", "note"
 
 # One GET through the SOCKS side of the proxy's port: argv: host, port, URL. Prints the status.
 SOCKS = """import socket, ssl, sys, urllib.parse
@@ -232,7 +232,7 @@ class Doctor:
                     continue
                 state, detail = tool.state()
                 if state == OFF:
-                    self.add(OFF_, name, f"off (turn on: proxyctl tools on {name})")
+                    self.add(NOT_ON, name, f"off (turn on: proxyctl tools on {name})")
                 elif state == STALE:
                     self.add(FAIL, name, f"{detail} (run: proxyctl tools on {name})")
                 else:
@@ -247,7 +247,7 @@ class Doctor:
         ctx = self.ctx
         a = gapply.applied(ctx.paths)
         if not a:
-            self.add(OFF_, "guard", "off (try it: proxyctl guard try)")
+            self.add(NOT_ON, "guard", "off (try it: proxyctl guard try)")
             for text in genv.full_tunnel_warnings(ctx.paths, ctx.platform):
                 self.add(NOTE, "guard", text)
             return

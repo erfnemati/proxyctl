@@ -13,6 +13,7 @@ at boot), the distribution's own dnscrypt-proxy units, and other programs on por
 import json
 import os
 
+from proxyctl.files import write_atomic
 from proxyctl.guard import apply, units
 from proxyctl.guard.env import has_nm, read
 
@@ -58,20 +59,11 @@ def warnings(platform):
     return out
 
 
-def _write(path, text, mode):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".new"
-    with open(tmp, "w") as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
-
-
 def setup(ctx, policy):
     """Returns lines to print."""
     paths, plat = ctx.paths, ctx.platform
     w = apply.Where(paths)
-    record = apply._read_json(w.setup) or {"files": [], "wireguard": {}}
+    record = apply.read_json(w.setup) or {"files": [], "wireguard": {}}
     lines = [f"warning: {x}" for x in warnings(plat)]
     cmd = " ".join(apply.command(paths))
     nm = has_nm(plat)
@@ -79,7 +71,7 @@ def setup(ctx, policy):
     if nm:
         for rel, text, mode in ((NM_CONF, "[main]\nrc-manager=unmanaged\n", 0o644),
                                 (NM_DISPATCHER, dispatcher(cmd), 0o755)):
-            _write(paths.under(rel), text, mode)
+            write_atomic(paths.under(rel), text, mode)
             if rel not in record["files"]:
                 record["files"].append(rel)
         if plat.run(["nmcli", "general", "reload"])[0] != 0:
@@ -111,9 +103,9 @@ def setup(ctx, policy):
                     f.write(("" if text.endswith("\n") or not text else "\n") + DHCPCD_LINE + "\n")
                 record["dhcpcd"] = True
         if os.path.isdir(paths.under("etc/dhcp")):
-            _write(paths.under(DHCLIENT_HOOK),
-                   "# proxyctl guard owns resolv.conf while it is on\nmake_resolv_conf() { :; }\n",
-                   0o644)
+            write_atomic(paths.under(DHCLIENT_HOOK),
+                         "# proxyctl guard owns resolv.conf while it is on\n"
+                         "make_resolv_conf() { :; }\n")
             if DHCLIENT_HOOK not in record["files"]:
                 record["files"].append(DHCLIENT_HOOK)
         lines.append("no NetworkManager: the DHCP clients leave resolv.conf alone")
@@ -130,7 +122,7 @@ def teardown(ctx):
     w = apply.Where(paths)
     if apply.applied(paths):
         raise apply.GuardError("guard is on; turn it off first: proxyctl guard off")
-    record = apply._read_json(w.setup) or {"files": [], "wireguard": {}}
+    record = apply.read_json(w.setup) or {"files": [], "wireguard": {}}
     lines = []
     for rel in record.get("files", []):
         try:

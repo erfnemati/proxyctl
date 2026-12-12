@@ -97,9 +97,3 @@ def render(p):
         out += [f'add rule {t} forward iifname "docker*" jump block',
                 f'add rule {t} forward iifname "br-*" jump block']
     return "\n".join(out) + "\n"
-
-
-def remove_command(table=None):
-    """The nft arguments that remove guard's table."""
-    from proxyctl.guard.plan import TABLE
-    return ["delete", "table", "inet", table or TABLE]

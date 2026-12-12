@@ -50,8 +50,9 @@ def register(sp):
                    "(nftables, dnsmasq-base, dnscrypt-proxy) can be fetched through the proxy "
                    "afterwards.",
                    examples=["proxyctl bundle create /tmp/srv.tar --arch arm64 --with-connections",
-                             "tar -xf srv.tar proxyctl_0.1.0_all.deb && apt install "
-                             "./proxyctl_0.1.0_all.deb", "proxyctl bundle apply srv.tar"])
+                             "tar -xf srv.tar proxyctl_0.1.0_all.deb",
+                             "apt install --no-install-recommends ./proxyctl_0.1.0_all.deb",
+                             "proxyctl bundle apply srv.tar"])
     bsp = b.add_subparsers(dest="action", metavar="ACTION", required=True)
     p = add_parser(bsp, "create", "write a bundle for a machine without internet")
     p.add_argument("file", metavar="FILE")

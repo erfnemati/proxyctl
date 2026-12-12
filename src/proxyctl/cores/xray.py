@@ -13,12 +13,10 @@ import re
 import subprocess
 import zipfile
 
-from proxyctl import match
+from proxyctl import geo, match
 from proxyctl.cores.base import Core, CoreError, register
 from proxyctl.model import ROUTE_TARGETS, slug
 
-TRANSPORTS = ("tcp", "raw", "ws", "httpupgrade", "xhttp", "splithttp", "grpc", "kcp", "mkcp")
-SECURITIES = ("none", "tls", "reality")
 ARCH = {"x86_64": "64", "amd64": "64", "aarch64": "arm64-v8a", "arm64": "arm64-v8a",
         "armv7l": "arm32-v7a", "i686": "32", "i386": "32", "riscv64": "riscv64"}
 
@@ -157,10 +155,6 @@ def matcher(text):
     return str(m)
 
 
-def geo_file(kind, source):
-    return f"{kind}.dat" if source in (None, "default") else f"{kind}-{source}.dat"
-
-
 # ---------- the core ----------
 
 @register
@@ -269,12 +263,12 @@ class Xray(Core):
 
     def geo_files_needed(self, state):
         """Geo files the rendered config reads: always the default pair, plus added sources."""
-        need = {geo_file("geosite", None), geo_file("geoip", None)}
+        need = {geo.file_name("geosite", None), geo.file_name("geoip", None)}
         for r in state.routes:
             for m in r.match:
                 pm = match.parse(m)
                 if pm.kind in (match.GEOSITE, match.GEOIP):
-                    need.add(geo_file(pm.kind, pm.source))
+                    need.add(geo.file_name(pm.kind, pm.source))
         return need
 
     def check(self, config_path, binary=None, assets=None):

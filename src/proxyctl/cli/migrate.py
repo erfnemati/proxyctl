@@ -78,8 +78,8 @@ def cmd_status(ctx, args, out):
 
 
 def register(sp):
-    m = add_parser(sp, "migrate", "move from the earlier private proxy scripts to proxyctl",
-                   description="For machines set up with the earlier scripts (an Xray manager "
+    m = add_parser(sp, "migrate", "move from the older scripts proxyctl replaces",
+                   description="For machines set up with the older scripts (an Xray manager "
                    "under /usr/local, a guard script with /etc/netguard and a tools script). "
                    "`plan` changes nothing; `run` switches over as a trial that goes back by "
                    "itself unless kept; `rollback` goes back until `finish`. Until the old "

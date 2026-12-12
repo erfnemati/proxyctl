@@ -16,6 +16,7 @@ from proxyctl.cli.common import (
     need_root,
     wrap,
 )
+from proxyctl.files import write_atomic
 from proxyctl.guard import apply as gapply
 from proxyctl.settings import BadConfig
 
@@ -114,12 +115,7 @@ def new_config(mode, port):
 
 def _write_config(path, text):
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
-    tmp = path + ".new"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    write_atomic(path, text, 0o600)
 
 
 def cmd_init(ctx, args, out):

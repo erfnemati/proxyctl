@@ -20,7 +20,7 @@ import re
 import shlex
 
 from proxyctl.asuser import run_as
-from proxyctl.guard.apply import GuardError, Where
+from proxyctl.guard.apply import GuardError, Where, read_json
 
 MARK = "X-proxyctl-wrap=true"
 MENU_NAMES = ("v2rayN.desktop", "v2rayn.desktop")
@@ -123,7 +123,7 @@ def plan_files(paths, home, group, exe=None):
 
 def as_user(uid, gid, fn):
     """Run fn() with the user's ids. Returns its exit status: 0 ok."""
-    return run_as(uid, gid, lambda: fn() and None)[0]
+    return run_as(uid, gid, fn)[0]
 
 
 def _write_files(home, files):
@@ -185,7 +185,7 @@ def wrap(ctx, user, exe=None):
     files, argv = plan_files(ctx.paths, pw.pw_dir, group, exe)
     if as_user(pw.pw_uid, pw.pw_gid, _write_files(pw.pw_dir, files)) != 0:
         raise GuardError(f"could not write the desktop entries in {user}'s folders")
-    old = _read(record_path(ctx.paths)) or {}
+    old = read_json(record_path(ctx.paths)) or {}
     record = {"user": user, "group": group, "files": sorted(files),
               "added_to_group": added or (old.get("user") == user and old.get("added_to_group",
                                                                              False))}
@@ -201,7 +201,7 @@ def wrap(ctx, user, exe=None):
 
 
 def unwrap(ctx, user=None):
-    record = _read(record_path(ctx.paths))
+    record = read_json(record_path(ctx.paths))
     if not record:
         raise GuardError("nothing is wrapped")
     user = user or record["user"]
@@ -220,11 +220,3 @@ def unwrap(ctx, user=None):
     os.unlink(record_path(ctx.paths))
     lines.append("v2rayN starts as before (quit and start it again)")
     return lines
-
-
-def _read(path):
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None

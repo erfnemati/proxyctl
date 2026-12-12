@@ -52,7 +52,7 @@ complete -c proxyctl -n "__proxyctl_at ''" -a init -d 'set up this machine: conf
 complete -c proxyctl -n "__proxyctl_at ''" -a config -d 'config.toml: show, check, edit, path'
 complete -c proxyctl -n "__proxyctl_at ''" -a preset -d 'ready-made routes, DNS rules, geo sources and kill entries'
 complete -c proxyctl -n "__proxyctl_at ''" -a bundle -d 'an offline bundle: the package, the core, geo files and optionally the connections'
-complete -c proxyctl -n "__proxyctl_at ''" -a migrate -d 'move from the earlier private proxy scripts to proxyctl'
+complete -c proxyctl -n "__proxyctl_at ''" -a migrate -d 'move from the older scripts proxyctl replaces'
 complete -c proxyctl -n "__proxyctl_at ''" -a completion -d 'print the tab completion script for a shell'
 complete -c proxyctl -n "__proxyctl_at ''" -a version -d 'print the version'
 complete -c proxyctl -n "__proxyctl_at 'conn'" -a list -d 'connections, numbered and grouped, without secrets'

@@ -1,6 +1,16 @@
 """route list|add|remove|move and pin list|add|remove."""
 from proxyctl import match
-from proxyctl.cli.common import Fail, add_parser, change, fit, load_state, resolve, route_text, wrap
+from proxyctl.cli.common import (
+    Fail,
+    add_parser,
+    change,
+    fit,
+    load_state,
+    pin_text,
+    resolve,
+    route_text,
+    wrap,
+)
 from proxyctl.model import Route
 
 
@@ -71,10 +81,8 @@ def show_pins(state, out):
         return
     if not state.pins:
         out.say("no pinned ports; add one with: proxyctl pin add PORT NAME")
-    names = set(state.names())
     for p, n in sorted(state.pins.items()):
-        out.say(fit(f"pinned: 127.0.0.1:{p} -> {n}"
-                    + ("" if n in names else " (gone, so the port blocks)")))
+        out.say(fit(pin_text(state, p, n)))
 
 
 def cmd_pin_list(ctx, args, out):

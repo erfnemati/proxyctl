@@ -37,7 +37,7 @@ def _load_state(ctx, problems):
     try:
         with ctx.store.locked():
             state = ctx.store.load()
-            old = ctx.store._loaded_version
+            old = ctx.store.loaded_version
             if old is not None and old < state.version:
                 ctx.store.save(state)
                 problems.append(f"note: state.json upgraded from schema {old} (the old file is "

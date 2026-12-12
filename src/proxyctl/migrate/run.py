@@ -26,15 +26,15 @@ import shutil
 import time
 from dataclasses import dataclass, field
 
-from proxyctl import cores, guard, pipeline, settings
+from proxyctl import cores, guard, pipeline
 from proxyctl import tools as tools_mod
+from proxyctl.files import write_atomic
 from proxyctl.guard import apply as gapply
 from proxyctl.guard import dnsmasq, doh, units
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
 from proxyctl.guard import setup as gsetup
 from proxyctl.migrate import compare, convert, legacy
-from proxyctl.model import State
 from proxyctl.tools import base as tbase
 from proxyctl.tools import docker as tdocker
 
@@ -55,15 +55,6 @@ def mdir(paths):
 
 def plan_dir(paths):
     return os.path.join(mdir(paths), "plan")
-
-
-def _write(path, text, mode=0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
 
 
 def _read(path):
@@ -137,11 +128,6 @@ def _digest(lg, res):
     return h.hexdigest()[:16]
 
 
-def _secret_names(state):
-    names = set(genv.state_server_names(state))
-    return names
-
-
 def _stage(ctx, lg, res, root):
     """A Paths under `root` that sees the old geo files, resolv.conf record and
     NetworkManager's connections, for rendering."""
@@ -152,7 +138,7 @@ def _stage(ctx, lg, res, root):
     os.makedirs(sp.guard, exist_ok=True)
     orig = lg.path(legacy.NG_RESOLV)
     text = _read(orig) if os.path.isfile(orig) else _read(ctx.paths.resolv_conf)
-    _write(os.path.join(sp.guard, "resolv.conf.orig"), text or "")
+    write_atomic(os.path.join(sp.guard, "resolv.conf.orig"), text or "")
     nm = ctx.paths.under("etc/NetworkManager")
     if os.path.isdir(nm):
         os.makedirs(sp.under("etc"), exist_ok=True)
@@ -200,13 +186,14 @@ def make_plan(ctx):
         shutil.rmtree(d)
     os.makedirs(d, mode=0o700)
     os.chmod(d, 0o700)
-    _write(os.path.join(d, "config.toml"), res.config_text(), 0o600)
-    _write(os.path.join(d, "state.json"), json.dumps(res.state.to_dict(), indent=2,
-                                                     ensure_ascii=False) + "\n", 0o600)
+    write_atomic(os.path.join(d, "config.toml"), res.config_text(), 0o600)
+    write_atomic(os.path.join(d, "state.json"),
+                 json.dumps(res.state.to_dict(), indent=2, ensure_ascii=False) + "\n", 0o600)
     _existing(ctx, p)
     if res.problems:
         p.digest = _digest(lg, res)
-        _write(os.path.join(d, "report.json"), json.dumps(p.report(), indent=2) + "\n", 0o600)
+        write_atomic(os.path.join(d, "report.json"),
+                     json.dumps(p.report(), indent=2) + "\n", 0o600)
         return p
     s = res.settings()
     sp = _stage(ctx, lg, res, os.path.join(d, "root"))
@@ -219,7 +206,8 @@ def make_plan(ctx):
             res.problems.append(f"the new core config cannot be rendered: {e}")
             cfg = None
         if cfg is not None:
-            _write(os.path.join(d, "core-config.json"), json.dumps(cfg, indent=2) + "\n", 0o600)
+            write_atomic(os.path.join(d, "core-config.json"),
+                         json.dumps(cfg, indent=2) + "\n", 0o600)
             k, u = compare.core_config(lg.config, cfg)
             p.known += k
             p.unknown += u
@@ -239,7 +227,7 @@ def make_plan(ctx):
             files = guard.render_files(gp, ctx.paths.guard)
             p.files = files
             for name, text in files.items():
-                _write(os.path.join(d, "guard", name), text, 0o600)
+                write_atomic(os.path.join(d, "guard", name), text, 0o600)
             p.notes += [f"guard: {n}" for n in gp.notes]
         except gplan.PlanError as e:
             res.problems.append(f"guard: {e}")
@@ -268,8 +256,8 @@ def make_plan(ctx):
                     and not active & set(rv.when_connection)]
             k, u = compare.dnsmasq((old["dnsmasq.conf"], old["dnsmasq-geosite.conf"]),
                                    (files[dnsmasq.MAIN], files[dnsmasq.LISTS]),
-                                   legacy.NG_TABLE, gplan.TABLE, _secret_names(res.state),
-                                   down, gp.network)
+                                   legacy.NG_TABLE, gplan.TABLE,
+                                   set(genv.state_server_names(res.state)), down, gp.network)
             p.known += k
             p.unknown += u
             k, u = compare.dnscrypt(old["dnscrypt-proxy.toml"], files[doh.FILE])
@@ -277,7 +265,7 @@ def make_plan(ctx):
             p.unknown += u
     _actions(ctx, p)
     p.digest = _digest(lg, res)
-    _write(os.path.join(d, "report.json"), json.dumps(p.report(), indent=2) + "\n", 0o600)
+    write_atomic(os.path.join(d, "report.json"), json.dumps(p.report(), indent=2) + "\n", 0o600)
     return p
 
 
@@ -356,9 +344,9 @@ class Run:
 
     def save(self):
         os.makedirs(self.dir, mode=0o700, exist_ok=True)
-        _write(os.path.join(self.dir, "run.json"), json.dumps(self.data, indent=2) + "\n",
-               0o600)
-        _write(os.path.join(mdir(self.paths), "current"), self.stamp + "\n", 0o600)
+        write_atomic(os.path.join(self.dir, "run.json"),
+                     json.dumps(self.data, indent=2) + "\n", 0o600)
+        write_atomic(os.path.join(mdir(self.paths), "current"), self.stamp + "\n", 0o600)
 
     @classmethod
     def current(cls, paths):
@@ -534,7 +522,7 @@ def _old_proxyctl(ctx, r, p):
 def _write_config(ctx, r, p):
     r.note(ctx.paths.config)
     os.makedirs(ctx.paths.etc, exist_ok=True)
-    _write(ctx.paths.config, p.result.config_text(), 0o600)
+    write_atomic(ctx.paths.config, p.result.config_text(), 0o600)
     for path in (ctx.paths.state, os.path.join(ctx.paths.lib, "tools.json"), ctx.paths.names,
                  gapply.Where(ctx.paths).applied, gapply.Where(ctx.paths).trial):
         r.note(path)
@@ -685,7 +673,7 @@ def _move_tools(ctx, r, p):
                         skip = False
                     elif not skip:
                         kept.append(line)
-                _write(t.path, "\n".join(kept) + ("\n" if kept else ""), 0o644)
+                write_atomic(t.path, "\n".join(kept) + ("\n" if kept else ""), 0o644)
             else:
                 r.move_away(t.path)
         if name == "docker":
@@ -748,7 +736,7 @@ def _scripts(ctx, r, p):
         r.note(path + ".legacy")
         r.note(path)
         os.rename(path, path + ".legacy")
-        _write(path, SHIMS[name].replace("@PROXYCTL@", prog), 0o755)
+        write_atomic(path, SHIMS[name].replace("@PROXYCTL@", prog), 0o755)
         done.append(name)
     r.data["shims"] = [p.legacy.scripts[n] for n in done]
     r.save()
@@ -921,13 +909,3 @@ def status(ctx):
     if r.data.get("error"):
         out["error"] = r.data["error"]
     return out
-
-
-def staged_state(paths):
-    text = _read(os.path.join(plan_dir(paths), "state.json"))
-    return State.from_dict(json.loads(text)) if text else None
-
-
-def staged_settings(paths):
-    text = _read(os.path.join(plan_dir(paths), "config.toml"))
-    return settings.loads(text) if text else None

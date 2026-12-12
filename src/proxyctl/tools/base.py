@@ -14,6 +14,8 @@ import sys
 import urllib.parse
 from dataclasses import dataclass
 
+from proxyctl.files import write_atomic
+
 ON, OFF, STALE = "on", "off", "stale"
 MARK = "proxyctl"
 PRIVATE = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
@@ -101,12 +103,7 @@ def put(path, text, mode=0o644):
     """Write a file atomically when it differs. True if it changed."""
     if read(path) == text:
         return False
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".proxyctl.tmp"
-    with open(tmp, "w", encoding="utf-8", errors="surrogateescape") as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+    write_atomic(path, text.encode("utf-8", "surrogateescape"), mode)
     return True
 
 

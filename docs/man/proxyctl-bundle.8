@@ -60,7 +60,8 @@ no colors (also with NO_COLOR set)
 .SH EXAMPLES
 .nf
 proxyctl bundle create /tmp/srv.tar \-\-arch arm64 \-\-with\-connections
-tar \-xf srv.tar proxyctl_0.1.0_all.deb && apt install ./proxyctl_0.1.0_all.deb
+tar \-xf srv.tar proxyctl_0.1.0_all.deb
+apt install \-\-no\-install\-recommends ./proxyctl_0.1.0_all.deb
 proxyctl bundle apply srv.tar
 .fi
 .SH EXIT STATUS

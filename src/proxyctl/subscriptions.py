@@ -60,7 +60,7 @@ def update(ctx, state, name):
         body = net.fetch(ctx, sub.url, user_agent=sub.user_agent or DEFAULT_USER_AGENT)
     except net.NetError as e:
         raise SubError(f"subscription {name}: {e}") from None
-    mine = [c for c in state.connections if c.origin.kind == "sub" and c.origin.ref == name]
+    mine = state.from_origin("sub", name)
     old_names = {c.name for c in mine}
     state.connections = [c for c in state.connections if c not in mine]
     try:

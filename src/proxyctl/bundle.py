@@ -12,11 +12,13 @@ import io
 import json
 import os
 import platform as py_platform
+import re
 import tarfile
 import time
 import zipfile
 
-from proxyctl import __version__, net, pipeline, updates
+from proxyctl import __version__, geo, net, pipeline, updates
+from proxyctl.files import write_atomic
 from proxyctl.model import GeoFile, GeoSource, State
 
 FORMAT = 1
@@ -28,7 +30,7 @@ STATE_KEYS = ("active", "connections", "subscriptions", "routes", "dns", "pins",
 README = """This is a proxyctl bundle (a tar file). On the target machine, as root:
 
     tar -xf THIS-FILE {deb}
-    apt install ./{deb}
+    apt install --no-install-recommends ./{deb}
     proxyctl init            # unless /etc/proxyctl/config.toml is there already
     proxyctl bundle apply THIS-FILE
 
@@ -42,7 +44,6 @@ class BundleError(Exception):
 
 def deb_version(version=__version__):
     """The Debian form of a Python version: 0.1.0.dev0 -> 0.1.0~dev0."""
-    import re
     return re.sub(r"\.?(dev|a|b|rc)(\d*)$", r"~\1\2", version)
 
 
@@ -118,12 +119,12 @@ def create(ctx, state, path, arch=None, with_connections=False, deb=None):
         entry = {}
         for kind in ("geosite", "geoip"):
             gf = getattr(gs, kind)
-            file = os.path.join(ctx.paths.geo, _geo_name(kind, source))
+            file = os.path.join(ctx.paths.geo, geo.file_name(kind, source))
             if gf is None or not os.path.isfile(file):
                 continue
             with open(file, "rb") as f:
                 data = f.read()
-            member = f"geo/{_geo_name(kind, source)}"
+            member = f"geo/{geo.file_name(kind, source)}"
             members[member] = data
             entry[kind] = {"file": member, "url": gf.url, "version": gf.version,
                            "sha256": net.sha256(data)}
@@ -154,11 +155,6 @@ def create(ctx, state, path, arch=None, with_connections=False, deb=None):
         lines.append(f"connections: {len(state.connections)} (the file holds their keys; keep "
                      "it private)")
     return lines
-
-
-def _geo_name(kind, source):
-    from proxyctl import geo
-    return geo.file_name(kind, source)
 
 
 def read(path):
@@ -215,12 +211,8 @@ def apply(ctx, state, path):
             continue
         gs = GeoSource()
         for kind, f in entry.items():
-            dest = os.path.join(ctx.paths.geo, _geo_name(kind, source))
-            tmp = dest + ".tmp"
-            with open(tmp, "wb") as out:
-                out.write(data[f["file"]])
-            os.chmod(tmp, 0o644)
-            os.replace(tmp, dest)
+            dest = os.path.join(ctx.paths.geo, geo.file_name(kind, source))
+            write_atomic(dest, data[f["file"]])
             setattr(gs, kind, GeoFile(f.get("url"), f.get("version"), f.get("sha256")))
         state.geo[source] = gs
         lines.append(f"geo {source}: installed")

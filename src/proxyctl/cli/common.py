@@ -187,11 +187,9 @@ def groups(state):
     conns = state.connections
     out = [("added", [c for c in conns if c.origin.kind in ("link", "config")])]
     for ref in dict.fromkeys(c.origin.ref for c in conns if c.origin.kind == "source"):
-        out.append((f"source {ref}", [c for c in conns
-                                      if c.origin.kind == "source" and c.origin.ref == ref]))
+        out.append((f"source {ref}", state.from_origin("source", ref)))
     for name in state.subscriptions:
-        out.append((f"subscription {name}", [c for c in conns
-                                             if c.origin.kind == "sub" and c.origin.ref == name]))
+        out.append((f"subscription {name}", state.from_origin("sub", name)))
     listed = {id(c) for _, cs in out for c in cs}
     rest = [c for c in conns if id(c) not in listed]
     if rest:
@@ -273,6 +271,11 @@ def route_text(state, r):
     gone = r.via not in names and r.via not in ("direct", "block")
     return (", ".join(r.match) + f" -> {r.via}" + (" (gone, so blocked)" if gone else "")
             + (" [always]" if r.always else ""))
+
+
+def pin_text(state, port, name):
+    return (f"pinned: 127.0.0.1:{port} -> {name}"
+            + ("" if name in state.names() else " (gone, so the port blocks)"))
 
 
 def warn_dangling(state, out):

@@ -2,7 +2,8 @@
 
 `/etc/proxyctl/config.toml` (mode 0600) holds the settings. A person writes it; proxyctl only
 reads it. A missing file means all defaults. Unknown keys and wrong types are refused with the
-key's full name. A commented example is in `src/proxyctl/data/config.example.toml`.
+key's full name. `proxyctl init` writes a commented example, `proxyctl config show` prints the values in
+use, `config edit` opens the file and `config check` checks it.
 
 What commands add and remove (connections, subscriptions, routes, pins, DNS rules, the kill
 list, geo sources) is not here but in `/var/lib/proxyctl/state.json`, written only by proxyctl.
@@ -61,7 +62,7 @@ you are.
 
 ## `[guard]`
 
-Used from step 7 of the plan on; validated now.
+How these work together is in [guard.md](guard.md).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -69,7 +70,7 @@ Used from step 7 of the plan on; validated now.
 | `allow_users` | `[]` | users that may go out directly, besides the core's own user |
 | `allow_groups` | `[]` | groups that may go out directly (for example the group v2rayN runs under) |
 | `direct_allow` | `[]` | CIDRs any program may reach directly |
-| `block_forward` | `true` | containers and VMs are held to the same rules |
+| `block_forward` | `true` | forwarded traffic is filtered too. With `domains` that is all of it; with `all` only traffic coming from interfaces named `docker*` or `br-*` |
 | `external_configs` | `[]` | external mode: core configs to read the proxy servers' names from |
 | `trial_seconds` | `120` | how long `guard try` waits for `guard keep` (30 to 3600) |
 | `wireguard` | `{ connections = [], mark_base = 51820 }` | NetworkManager WireGuard connections whose packets are marked and let out |

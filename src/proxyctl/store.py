@@ -44,7 +44,7 @@ class Store:
     def __init__(self, path, lock_path=None):
         self.path = path
         self.lock_path = lock_path or path + ".lock"
-        self._loaded_version = None
+        self.loaded_version = None
 
     @contextlib.contextmanager
     def locked(self):
@@ -66,7 +66,7 @@ class Store:
             with open(self.path, encoding="utf-8") as f:
                 text = f.read()
         except FileNotFoundError:
-            self._loaded_version = SCHEMA_VERSION
+            self.loaded_version = SCHEMA_VERSION
             return State()
         except PermissionError:
             raise StoreError(f"can't read {self.path} (run as root)") from None
@@ -74,7 +74,7 @@ class Store:
             data = json.loads(text)
         except ValueError:
             raise StoreError(f"{self.path} is not valid JSON") from None
-        data, self._loaded_version = upgrade(data)
+        data, self.loaded_version = upgrade(data)
         try:
             return State.from_dict(data)
         except Invalid as e:
@@ -84,7 +84,7 @@ class Store:
         """Write atomically with mode 0600. Keeps the pre-upgrade file once, as .v<N>."""
         d = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(d, mode=0o755, exist_ok=True)  # the core reads its files below
-        old = self._loaded_version
+        old = self.loaded_version
         if old is not None and old < SCHEMA_VERSION and os.path.exists(self.path):
             keep = f"{self.path}.v{old}"
             if not os.path.exists(keep):
@@ -103,4 +103,4 @@ class Store:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)
             raise
-        self._loaded_version = SCHEMA_VERSION
+        self.loaded_version = SCHEMA_VERSION

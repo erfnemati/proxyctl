@@ -34,6 +34,7 @@ from proxyctl.model import (
     name_ok,
     new_name,
     slug,
+    unpinned_lines,
 )
 
 KIND = "v2rayn"
@@ -269,10 +270,8 @@ def import_once(state, snap, name, supports, db=None, only=None, include_types=(
     items, skipped = wanted(snap, only, include_types, selected)
     lines = []
     if replace:
-        mine = [c.name for c in state.connections
-                if c.origin.kind == "source" and c.origin.ref == name]
-        gone = state.remove(mine)
-        lines += [f"unpinned port {p} (it went through {n})" for p, n in sorted(gone.items())]
+        mine = [c.name for c in state.from_origin("source", name)]
+        lines += unpinned_lines(state.remove(mine))
         if mine:
             lines.append(f"removed {len(mine)} connections of the earlier import")
     taken = set(state.names())
@@ -337,8 +336,7 @@ def sync(state, snap, name, supports, dry_run=False, managed=True):
             usable.append((p, e))
         else:
             skipped[why] = skipped.get(why, 0) + 1
-    mine = {c.origin.id: c for c in state.connections
-            if c.origin.kind == "source" and c.origin.ref == name}
+    mine = {c.origin.id: c for c in state.from_origin("source", name)}
     if not usable and mine:
         raise SourceError(f"source {name}: v2rayN has no usable profiles now; nothing changed "
                           f"(it had {len(mine)})")

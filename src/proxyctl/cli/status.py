@@ -2,7 +2,16 @@
 import time
 
 from proxyctl import pipeline
-from proxyctl.cli.common import add_parser, change, fit, in_use, load_state, route_text, test_text
+from proxyctl.cli.common import (
+    add_parser,
+    change,
+    fit,
+    in_use,
+    load_state,
+    pin_text,
+    route_text,
+    test_text,
+)
 
 
 def show_active(ctx, state, out, wait=0):
@@ -44,10 +53,8 @@ def header(ctx, state, out):
         out.say("no connections; add one with: proxyctl add LINK")
         return
     show_active(ctx, state, out)
-    names = set(state.names())
     for p, n in sorted(state.pins.items()):
-        out.say(fit(f"pinned: 127.0.0.1:{p} -> {n}"
-                    + ("" if n in names else " (gone, so the port blocks)")))
+        out.say(fit(pin_text(state, p, n)))
     for r in state.routes:
         text = route_text(state, r)
         out.say(fit(f"route: {text}", tail=len(text.split(" -> ")[-1]) + 4))

@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 from proxyctl.cores.base import CoreError
+from proxyctl.files import write_atomic
 
 
 class ApplyError(Exception):
@@ -132,11 +133,7 @@ def write_names(ctx, state):
             return
         os.makedirs(ctx.paths.run, exist_ok=True)
         os.chmod(ctx.paths.run, 0o755)
-        tmp = ctx.paths.names + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write("".join(n + "\n" for n in state.names()))
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, ctx.paths.names)
+        write_atomic(ctx.paths.names, "".join(n + "\n" for n in state.names()))
 
 
 def save(ctx, state):

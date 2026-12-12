@@ -92,7 +92,7 @@ def main():
     orig_resolv = read("/etc/resolv.conf")
     orig_env = read("/etc/environment")
     v1 = build()
-    v2 = build("0.0.2")
+    v2 = build("9.9.9")    # newer than whatever the current version is
 
     print("== install")
     code, out = apt(f"install {v1}")
@@ -143,7 +143,7 @@ def main():
     before_state = json.loads(read("/var/lib/proxyctl/state.json"))
     pid = core_pid()
     code, out = apt(f"install {v2}")
-    check("apt install the new version", code == 0 and installed_version().startswith("0.0.2 "),
+    check("apt install the new version", code == 0 and installed_version().startswith("9.9.9 "),
           out)
     check("postinst said what it did", "core: core restarted" in out
           and "guard: guard refreshed" in out, out)

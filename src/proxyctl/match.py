@@ -23,7 +23,6 @@ ROUTE = frozenset({GEOSITE, GEOIP, DOMAIN, FULL, KEYWORD, REGEXP, CIDR})
 DNS = frozenset({GEOSITE, DOMAIN, FULL})
 KILL = frozenset({GEOSITE, DOMAIN, FULL, CIDR})
 DOMAIN_KINDS = frozenset({GEOSITE, DOMAIN, FULL, KEYWORD, REGEXP})
-IP_KINDS = frozenset({GEOIP, CIDR})
 
 _HOST = re.compile(r"(?=.{1,253}$)[\w-]+(\.[\w-]+)*\.?", re.UNICODE)
 _SOURCE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")

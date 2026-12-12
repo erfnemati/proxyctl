@@ -11,8 +11,9 @@ import platform as py_platform
 import shutil
 import tempfile
 
-from proxyctl import geo, net, pipeline
+from proxyctl import geo, match, net, pipeline
 from proxyctl.cores.base import CoreError
+from proxyctl.files import write_atomic
 from proxyctl.model import GeoFile, GeoSource
 from proxyctl.pipeline import ApplyError
 
@@ -105,21 +106,13 @@ def _seed_geo(ctx, state, staging, version):
         if os.path.exists(bundled) and not os.path.exists(dest):
             with open(bundled, "rb") as f:
                 data = f.read()
-            _write(dest, data)
+            write_atomic(dest, data)
             setattr(src, kind, GeoFile(None, f"bundled with {ctx.core.kind} {version}",
                                        net.sha256(data)))
             seeded = True
     if seeded:
         state.geo["default"] = src
     return seeded
-
-
-def _write(path, data, mode=0o644):
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
 
 
 def latest_core(ctx):
@@ -227,14 +220,14 @@ def install_geo(ctx, state, source, wanted, force=False, require=None):
                 if name.endswith(".dat"):
                     shutil.copy2(os.path.join(ctx.paths.geo, name), d)
             for kind, blob in data.items():
-                _write(os.path.join(d, geo.file_name(kind, source)), blob)
+                write_atomic(os.path.join(d, geo.file_name(kind, source)), blob)
             if not ctx.core.check(ctx.paths.core_config, assets=d):
                 raise ApplyError(f"the new geo files of {source} do not fit the current config, "
                                  "not installing them")
     files = {}
     for kind, blob in data.items():
         dest = os.path.join(ctx.paths.geo, geo.file_name(kind, source))
-        _write(dest + ".new", blob)
+        write_atomic(dest + ".new", blob)
         files[dest] = dest + ".new"
     pipeline.swap_files(ctx, files, restart=ctx.settings.managed)
     state.geo[source] = new
@@ -259,7 +252,6 @@ def update_geo(ctx, state, sources=None, force=False):
 
 
 def remove_geo(ctx, state, source):
-    from proxyctl import match
     if source == "default":
         raise geo.GeoError("the default geo source cannot be removed; replace it with: "
                            "proxyctl geo add default --geosite URL --geoip URL")

@@ -406,6 +406,11 @@ class GeoSource:
                      for k in ("geosite", "geoip")))
 
 
+def unpinned_lines(gone):
+    """What to say about the pins State.remove() took away ({port: connection name})."""
+    return [f"unpinned port {p} (it went through {n})" for p, n in sorted(gone.items())]
+
+
 GEO_SOURCE_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 
 
@@ -432,6 +437,11 @@ class State:
             if c.name == name:
                 return c
         return None
+
+    def from_origin(self, kind, ref):
+        """The connections that came from one subscription ("sub") or source ("source")."""
+        return [c for c in self.connections
+                if c.origin.kind == kind and c.origin.ref == ref]
 
     def copy(self):
         return State.from_dict(self.to_dict())
@@ -477,10 +487,6 @@ class State:
         names = set(self.names())
         return [(i, r) for i, r in enumerate(self.routes, 1)
                 if r.via not in ROUTE_TARGETS and r.via not in names]
-
-    def dangling_pins(self):
-        names = set(self.names())
-        return {p: n for p, n in self.pins.items() if n not in names}
 
     # ----- (de)serialising -----
 

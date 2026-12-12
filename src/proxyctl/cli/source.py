@@ -7,7 +7,7 @@ import sys
 from proxyctl import pipeline
 from proxyctl.cli.common import Fail, add_parser, change, fit, load_state, need_root, warn_dangling
 from proxyctl.guard.apply import command
-from proxyctl.model import GEO_SOURCE_RE, Source
+from proxyctl.model import GEO_SOURCE_RE, Source, unpinned_lines
 from proxyctl.sources import v2rayn
 
 
@@ -45,7 +45,7 @@ def cmd_list(ctx, args, out):
     state = load_state(ctx)
     rows = []
     for name, s in state.sources.items():
-        n = sum(1 for c in state.connections if c.origin.kind == "source" and c.origin.ref == name)
+        n = len(state.from_origin("source", name))
         rows.append({"name": name, "kind": s.kind, "db": s.db, "sync": s.sync,
                      "connections": n, "options": s.options})
     if out.as_json:
@@ -164,13 +164,12 @@ def cmd_remove(ctx, args, out):
     def fn(state):
         if args.name not in state.sources:
             raise Fail(f"no source named {args.name}")
-        mine = [c.name for c in state.connections
-                if c.origin.kind == "source" and c.origin.ref == args.name]
+        mine = [c.name for c in state.from_origin("source", args.name)]
         if mine and len(mine) == len(state.connections) and ctx.settings.managed:
             raise Fail("that would leave no connections; add another one first")
         del state.sources[args.name]
         gone = state.remove(mine)
-        return ([f"unpinned port {p} (it went through {n})" for p, n in sorted(gone.items())]
+        return (unpinned_lines(gone)
                 + [f"removed source {args.name} and its {len(mine)} connections"])
 
     state = change(ctx, out, fn)

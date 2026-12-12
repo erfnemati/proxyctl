@@ -5,6 +5,7 @@ import pwd
 import shutil
 import subprocess
 
+from proxyctl.files import write_atomic
 from proxyctl.platform.base import Platform, PlatformError
 
 
@@ -48,12 +49,7 @@ class LinuxPlatform(Platform):
                     return False
         except FileNotFoundError:
             pass
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".new"
-        with open(tmp, "w") as f:
-            f.write(text)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        write_atomic(path, text)
         _quiet([self.systemctl, "daemon-reload"])
         return True
 

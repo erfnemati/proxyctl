@@ -62,7 +62,7 @@ Host {' '.join(hosts)}
 
     def prove(self):
         host = self.ctx.settings.doctor.ssh_host
-        cmd = unset_known_hosts(host)
+        cmd = login_command(host)
         # Any answer from the server's sshd (a welcome or "Permission denied") got through.
         _rc, out = self.platform.run(["sh", "-c", 'exec "$@" 2>&1', "sh", *cmd], timeout=40)
         low = out.lower()
@@ -72,7 +72,7 @@ Host {' '.join(hosts)}
         return Proof(True, f"the SSH server of {host} answered", host, 22)
 
 
-def unset_known_hosts(host):
+def login_command(host):
     """A login attempt that asks nothing and records nothing."""
     return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o",
             "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o",

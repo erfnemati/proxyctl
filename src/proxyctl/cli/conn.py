@@ -20,8 +20,8 @@ from proxyctl.cli.common import (
     test_text,
     warn_dangling,
 )
-from proxyctl.cli.status import header
-from proxyctl.model import Connection, Origin, new_name
+from proxyctl.cli.status import header, show_active
+from proxyctl.model import Connection, Origin, new_name, unpinned_lines
 from proxyctl.sources.coreconfig import ConfigError, outbounds_for
 
 
@@ -81,6 +81,7 @@ def cmd_add(ctx, args, out):
     link_list = read_links(args.links)
     if not link_list:
         raise Fail("no share links given")
+
     def fn(state):
         added, skipped = links.add_to_state(state, link_list, Origin("link"), ctx.core.supports,
                                             args.name if len(link_list) == 1 else None)
@@ -132,8 +133,7 @@ def cmd_remove(ctx, args, out):
         if len(set(names)) == len(state.connections) and ctx.settings.managed:
             raise Fail("that would leave no connections; add another one first")
         gone = state.remove(names)
-        lines = [f"unpinned port {p} (it went through {n})" for p, n in sorted(gone.items())]
-        return lines + ["removed: " + ", ".join(dict.fromkeys(names))]
+        return unpinned_lines(gone) + ["removed: " + ", ".join(dict.fromkeys(names))]
 
     state = change(ctx, out, fn)
     warn_dangling(state, out)
@@ -191,7 +191,6 @@ def cmd_export(ctx, args, out):
 # ---------- use ----------
 
 def cmd_use(ctx, args, out):
-    from proxyctl.cli.status import show_active
     name = args.name
     if name is None:
         cmd_list(ctx, args, out)
@@ -204,11 +203,15 @@ def cmd_use(ctx, args, out):
         if not name:
             out.say("nothing changed")
             return
+
+    def target_of(state):
+        return "auto" if name == "auto" else resolve(state, [name])[0]
+
     def fn(state):
-        state.active = "auto" if name == "auto" else resolve(state, [name])[0]
+        state.active = target_of(state)
 
     state = load_state(ctx)
-    target = "auto" if name == "auto" else resolve(state, [name])[0]
+    target = target_of(state)
     if state.active == target:
         out.say("that is already the setting")
     else:
