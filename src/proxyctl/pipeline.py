@@ -33,6 +33,7 @@ class Context:
     store: object
     say: object = print
     wait_seconds: float = 10.0
+    settle_seconds: float = 1.0
     notes: list = field(default_factory=list)
 
 
@@ -62,6 +63,14 @@ def write_core_config(ctx, cfg, path):
     return tmp
 
 
+def backup(src, dst):
+    """Copy a file with its mode, owner and group, so putting it back later just works."""
+    shutil.copy2(src, dst)
+    st = os.stat(src)
+    with contextlib.suppress(PermissionError):
+        os.chown(dst, st.st_uid, st.st_gid)
+
+
 def _same_file(a, b):
     try:
         with open(a, "rb") as fa, open(b, "rb") as fb:
@@ -77,10 +86,18 @@ def restart_core(ctx):
     ctx.platform.service("reset-failed", svc)
     ctx.platform.service("restart", svc)
     deadline = time.monotonic() + ctx.wait_seconds
+
+    def up():
+        return ctx.platform.is_active(svc) and ctx.platform.port_open(
+            ctx.settings.proxy.port, ctx.settings.proxy.address)
+
     while True:
-        if ctx.platform.is_active(svc) and ctx.platform.port_open(ctx.settings.proxy.port,
-                                                                  ctx.settings.proxy.address):
-            return True
+        if up():
+            # A core that cannot bind one of its other ports can open the main one and exit
+            # a moment later, so look once more after a short pause.
+            if ctx.settle_seconds:
+                time.sleep(ctx.settle_seconds)
+            return up()
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.25)
@@ -157,7 +174,7 @@ def apply(ctx, state, force_restart=False):
     prev = path + ".prev"
     had_old = os.path.exists(path)
     if had_old:
-        shutil.copy2(path, prev)
+        backup(path, prev)
     os.replace(tmp, path)
     if restart_core(ctx):
         save(ctx, state)
@@ -188,7 +205,7 @@ def swap_files(ctx, files, restart=True):
                     os.unlink(old)
                 os.symlink(os.readlink(dest), old)
             else:
-                shutil.copy2(dest, old)
+                backup(dest, old)
         os.replace(new, dest)
         moved.append((dest, old, existed))
     if not restart or not core_running(ctx) or restart_core(ctx):

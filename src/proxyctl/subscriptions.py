@@ -24,7 +24,7 @@ def parse_answer(text, state, name, core):
     """Add the connections of a subscription answer to `state`. Returns (added, skipped)."""
     origin = Origin("sub", name)
     text = text.strip()
-    if text[:1] in "{[":
+    if text[:1] and text[:1] in "{[":
         try:
             configs = json.loads(text)
         except ValueError:
@@ -63,7 +63,12 @@ def update(ctx, state, name):
     mine = [c for c in state.connections if c.origin.kind == "sub" and c.origin.ref == name]
     old_names = {c.name for c in mine}
     state.connections = [c for c in state.connections if c not in mine]
-    added, skipped = parse_answer(body.decode("utf-8", "replace"), state, name, ctx.core)
+    try:
+        added, skipped = parse_answer(body.decode("utf-8", "replace"), state, name, ctx.core)
+    except SubError:
+        if not mine:
+            raise
+        added, skipped = [], {}
     lines = [f"skipped {n}: {why}" for why, n in skipped.items()]
     if not added and mine:
         state.connections.extend(mine)

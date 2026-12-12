@@ -1,0 +1,51 @@
+#!/bin/sh
+# Container tests (make test-container). Builds the test image, puts a fake upstream and a
+# client on an internal Docker network from a documentation range (no internet), runs
+# client_test.py in the client and removes the containers and the network again.
+#   tests/container/run.sh           build if needed, run
+#   tests/container/run.sh --clean   also remove the test image afterwards
+#   KEEP=1 tests/container/run.sh    leave the containers running to look around
+# HTTP_PROXY/HTTPS_PROXY, when set to a local proxy, are passed to the image build.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+IMAGE=proxyctl-test:latest
+NET=proxyctl-test-net
+UP=proxyctl-test-upstream
+CLIENT=proxyctl-test-client
+
+cleanup() {
+  [ "${KEEP:-}" = 1 ] && return 0
+  docker rm -f "$UP" "$CLIENT" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT INT TERM
+KEEP= cleanup
+
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  proxy=${HTTPS_PROXY:-${https_proxy:-}}
+  docker build --network host --build-arg "http_proxy=${HTTP_PROXY:-${http_proxy:-}}" \
+    --build-arg "https_proxy=$proxy" -t "$IMAGE" "$HERE"
+fi
+
+docker network create --internal --subnet 198.51.100.0/24 "$NET" >/dev/null
+docker run -d --init --name "$UP" --network "$NET" --ip 198.51.100.10 \
+  --add-host route.test:198.51.100.10 --add-host blocked.test:198.51.100.10 \
+  --add-host stream.test:198.51.100.10 \
+  -v "$REPO:/src:ro" "$IMAGE" python3 /src/tests/container/upstream.py >/dev/null
+docker run -d --init --name "$CLIENT" --network "$NET" --ip 198.51.100.20 --cap-add NET_ADMIN \
+  --add-host route.test:198.51.100.10 --add-host blocked.test:198.51.100.10 \
+  --add-host stream.test:198.51.100.10 --add-host up.test:198.51.100.10 \
+  -v "$REPO:/src:ro" "$IMAGE" sleep infinity >/dev/null
+
+for _ in $(seq 30); do
+  docker logs "$UP" 2>&1 | grep -q "upstream ready" && break
+  sleep 1
+done
+status=0
+docker exec "$CLIENT" python3 /src/tests/container/client_test.py || status=$?
+if [ "${1:-}" = "--clean" ]; then
+  cleanup
+  docker rmi "$IMAGE" >/dev/null
+fi
+exit "$status"

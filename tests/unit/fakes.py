@@ -57,5 +57,5 @@ def make_context(root, starts=True, config_text=""):
     plat = FakePlatform(paths, starts)
     core = cores.get(s.core.kind, paths)
     ctx = Context(paths, s, plat, core, Store(paths.state, paths.lock), say=lambda *a: None,
-                  wait_seconds=0)
+                  wait_seconds=0, settle_seconds=0)
     return ctx

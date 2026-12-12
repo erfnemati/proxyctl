@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -59,5 +60,7 @@ class CheckPublicTest(unittest.TestCase):
         found = self.findings("our ACME office", deny=["acme"])
         self.assertEqual(found, ["deny-list entry 1"])
 
+    @unittest.skipUnless(shutil.which("git") and os.path.isdir(os.path.join(ROOT, ".git")),
+                         "needs a git checkout")
     def test_repo_is_clean(self):
         self.assertEqual(self.cp.main([]), 0)

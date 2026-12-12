@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""The fake upstream for container tests: an Xray server, a web server, a subscription server
+and a release server, on a network from a documentation range, so nothing needs the internet.
+
+Xray inbounds (all on 198.51.100.10): in-vless 10001, in-vmess 10002 (ws), in-trojan 10003,
+in-ss 10004, in-sub1 10005, in-sub2 10006. Each inbound's user has the e-mail INBOUND@test,
+so the access log tells which inbound carried a request.
+
+HTTP on port 8080:
+  /generate_204, /speed (30 MB), /ip (the caller's address)
+  /links.txt                     share links for the first four inbounds plus a dead one
+  /sub/main, /sub/json, /sub/empty   subscription answers (base64 links, JSON configs, nothing)
+  /repos/XTLS/Xray-core/releases/latest, /dl/MODE/Xray-linux-64.zip   a GitHub-style release
+  /geo/VERSION/FILE[.sha256sum]  geo files; VERSION is v1, v2, extra, bad or current
+  /control/KEY?v=VALUE           switch release (good|new|broken|badsum), geo (v1|v2), sub (1|2)
+  /seen, /log                    who fetched what (JSON), and Xray's access log
+"""
+import base64
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.parse
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, "/src/src")
+from proxyctl import geo  # noqa: E402
+
+HOST = "198.51.100.10"
+# Links name the server by a host name: Xray refuses plain trojan to a public address.
+SERVER = "up.test"
+UUID = "11111111-2222-3333-4444-555555555555"
+WORK = "/tmp/up"
+REAL_XRAY = "/opt/proxyctl-test/xray"
+
+CONTROL = {"release": "good", "geo": "v1", "sub": "2"}
+SEEN = []
+LOCK = threading.Lock()
+
+
+def vmess_link(name, port):
+    j = {"v": "2", "ps": name, "add": SERVER, "port": str(port), "id": UUID, "aid": "0",
+         "scy": "auto", "net": "ws", "type": "none", "host": "", "path": "/vm", "tls": ""}
+    return "vmess://" + base64.b64encode(json.dumps(j).encode()).decode()
+
+
+def ss_link(name, port):
+    user = base64.urlsafe_b64encode(b"aes-128-gcm:example-ss").decode().rstrip("=")
+    return f"ss://{user}@{SERVER}:{port}#{name}"
+
+
+# Xray refuses plain VLESS to a public address, so the VLESS inbounds use VLESS encryption;
+# main() fills in a fresh key pair from `xray vlessenc`.
+VLESS = {"decryption": "none", "encryption": "none"}
+
+
+def vless_link(name, port):
+    enc = urllib.parse.quote(VLESS["encryption"], safe="")
+    return f"vless://{UUID}@{SERVER}:{port}?type=tcp&security=none&encryption={enc}#{name}"
+
+
+def links():
+    return [vless_link("up-vless", 10001), vmess_link("up-vmess", 10002),
+            f"trojan://example-trojan@{SERVER}:10003?security=none#up-trojan",
+            ss_link("up-ss", 10004), vless_link("dead", 10099)]
+
+
+def sub_links():
+    return [vless_link("sub-a", 10005), vless_link("sub-b", 10006)]
+
+
+GEOSITE_V1 = {"private": [("full", "localhost"), ("domain", "local")],
+              "openai": [("domain", "openai.test")], "ir": [("domain", "ir.test")],
+              "category-ads": [("keyword", "ads")]}
+GEOSITE_V2 = dict(GEOSITE_V1, streaming=[("domain", "stream.test")])
+GEOIP = {"private": ["10.0.0.0/8", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                     "169.254.0.0/16", "::1/128", "fc00::/7"],
+         "ir": ["192.0.2.0/24"], "de": ["203.0.113.0/24"]}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def build_files():
+    files = {}
+    files["geo/v1/geosite.dat"] = geo.build_geosite(GEOSITE_V1)
+    files["geo/v1/geoip.dat"] = geo.build_geoip(GEOIP)
+    files["geo/v2/geosite.dat"] = geo.build_geosite(GEOSITE_V2)
+    files["geo/v2/geoip.dat"] = files["geo/v1/geoip.dat"]
+    files["geo/extra/geosite.dat"] = geo.build_geosite({"streaming": [("domain", "stream.test")]})
+    files["geo/bad/geosite.dat"] = files["geo/extra/geosite.dat"]
+
+    with open(REAL_XRAY, "rb") as f:
+        real = f.read()
+
+    def zipped(binary, with_geo=False):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            info = zipfile.ZipInfo("xray")
+            info.external_attr = 0o755 << 16
+            z.writestr(info, binary)
+            if with_geo:
+                z.writestr("geosite.dat", files["geo/v1/geosite.dat"])
+                z.writestr("geoip.dat", files["geo/v1/geoip.dat"])
+        return buf.getvalue()
+
+    new = (f'#!/bin/sh\n[ "$1" = version ] && {{ echo "Xray 99.0.0 (test wrapper)"; exit 0; }}\n'
+           f'exec {REAL_XRAY} "$@"\n').encode()
+    broken = (f'#!/bin/sh\n[ "$1" = version ] && {{ echo "Xray 99.1.0 (test wrapper)"; exit 0; }}\n'
+              f'[ "$1" = run ] && [ "$2" != -test ] && exit 1\nexec {REAL_XRAY} "$@"\n').encode()
+    files["dl/good/Xray-linux-64.zip"] = zipped(real, with_geo=True)
+    files["dl/new/Xray-linux-64.zip"] = zipped(new)
+    files["dl/broken/Xray-linux-64.zip"] = zipped(broken)
+    files["dl/badsum/Xray-linux-64.zip"] = files["dl/new/Xray-linux-64.zip"]
+    return files
+
+
+FILES = {}
+TAGS = {"good": "v26.11.9", "new": "v99.0.0", "broken": "v99.1.0", "badsum": "v99.2.0"}
+
+
+def release_json():
+    mode = CONTROL["release"]
+    data = FILES[f"dl/{mode}/Xray-linux-64.zip"]
+    digest = sha(data) if mode != "badsum" else "0" * 64
+    return {"tag_name": TAGS[mode], "assets": [
+        {"name": "Xray-linux-64.zip", "digest": "sha256:" + digest,
+         "browser_download_url": f"http://{HOST}:8080/dl/{mode}/Xray-linux-64.zip"}]}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body=b"", ctype="application/octet-stream"):
+        if isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path)
+        path, q = u.path, dict(urllib.parse.parse_qsl(u.query))
+        client = self.client_address[0]
+        if path.startswith(("/geo/", "/dl/", "/repos/", "/sub/")):
+            with LOCK:
+                SEEN.append([client, path])
+        if path == "/generate_204":
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif path == "/speed":
+            size = 30 * 1000 * 1000
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            chunk = b"\0" * 65536
+            sent = 0
+            try:
+                while sent < size:
+                    self.wfile.write(chunk[:size - sent])
+                    sent += len(chunk)
+            except OSError:
+                pass
+        elif path == "/ip":
+            self.send(200, client, "text/plain")
+        elif path == "/links.txt":
+            self.send(200, "\n".join(links()) + "\n", "text/plain")
+        elif path == "/sub/main":
+            body = "\n".join(sub_links()[:int(CONTROL["sub"])])
+            self.send(200, base64.b64encode(body.encode()), "text/plain")
+        elif path == "/sub/json":
+            cfg = [{"remarks": "json-a", "outbounds": [
+                {"tag": "proxy", "protocol": "vless", "settings": {"vnext": [
+                    {"address": SERVER, "port": 10005, "users": [
+                        {"id": UUID, "encryption": VLESS["encryption"]}]}]}}]}]
+            self.send(200, json.dumps(cfg), "application/json")
+        elif path == "/sub/empty":
+            self.send(200, "", "text/plain")
+        elif path == "/repos/XTLS/Xray-core/releases/latest":
+            self.send(200, json.dumps(release_json()), "application/json")
+        elif path.startswith("/control/"):
+            CONTROL[path[len("/control/"):]] = q.get("v", "")
+            self.send(200, json.dumps(CONTROL), "application/json")
+        elif path == "/seen":
+            with LOCK:
+                self.send(200, json.dumps(SEEN), "application/json")
+        elif path == "/log":
+            try:
+                with open(os.path.join(WORK, "access.log")) as f:
+                    self.send(200, f.read(), "text/plain")
+            except FileNotFoundError:
+                self.send(200, "", "text/plain")
+        else:
+            key = path.lstrip("/").replace("geo/current/", f"geo/{CONTROL['geo']}/")
+            if key.endswith(".sha256sum"):
+                base = key[:-len(".sha256sum")]
+                if base in FILES:
+                    digest = sha(FILES[base]) if "/bad/" not in base else "f" * 64
+                    self.send(200, f"{digest}  {base.rsplit('/', 1)[-1]}\n", "text/plain")
+                    return
+            if key in FILES:
+                self.send(200, FILES[key])
+            else:
+                self.send(404, "not found", "text/plain")
+
+
+def xray_config():
+    def vless(tag, port):
+        return {"tag": tag, "listen": "0.0.0.0", "port": port, "protocol": "vless",
+                "settings": {"clients": [{"id": UUID, "email": f"{tag}@test"}],
+                             "decryption": VLESS["decryption"]}}
+    return {
+        "log": {"loglevel": "warning", "access": os.path.join(WORK, "access.log")},
+        "inbounds": [
+            vless("in-vless", 10001),
+            {"tag": "in-vmess", "listen": "0.0.0.0", "port": 10002, "protocol": "vmess",
+             "settings": {"clients": [{"id": UUID, "email": "in-vmess@test"}]},
+             "streamSettings": {"network": "ws", "wsSettings": {"path": "/vm"}}},
+            {"tag": "in-trojan", "listen": "0.0.0.0", "port": 10003, "protocol": "trojan",
+             "settings": {"clients": [{"password": "example-trojan",
+                                      "email": "in-trojan@test"}]}},
+            {"tag": "in-ss", "listen": "0.0.0.0", "port": 10004, "protocol": "shadowsocks",
+             "settings": {"method": "aes-128-gcm", "password": "example-ss",
+                          "email": "in-ss@test", "network": "tcp,udp"}},
+            vless("in-sub1", 10005), vless("in-sub2", 10006),
+        ],
+        # Xray 26 blocks reserved targets such as the documentation ranges by default.
+        "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [
+            {"action": "allow", "ip": ["198.51.100.0/24"]}]}}],
+    }
+
+
+def main():
+    os.makedirs(WORK, exist_ok=True)
+    out = subprocess.run([REAL_XRAY, "vlessenc"], capture_output=True, text=True).stdout
+    block = out.split("Authentication: X25519")[1].split("Authentication:")[0]
+    for key in ("decryption", "encryption"):
+        VLESS[key] = re.search(rf'"{key}": "([^"]+)"', block).group(1)
+    FILES.update(build_files())
+    path = os.path.join(WORK, "server.json")
+    with open(path, "w") as f:
+        json.dump(xray_config(), f)
+    xray = subprocess.Popen([REAL_XRAY, "run", "-c", path],
+                            stdout=open(os.path.join(WORK, "xray.out"), "w"),
+                            stderr=subprocess.STDOUT)
+    server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
+    print("upstream ready", flush=True)
+    try:
+        server.serve_forever()
+    finally:
+        xray.terminate()
+
+
+if __name__ == "__main__":
+    main()
