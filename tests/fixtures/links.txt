@@ -1,0 +1,13 @@
+vless://11111111-2222-3333-4444-555555555555@example.com:443?type=ws&security=tls&sni=example.com&host=example.com&path=%2Fws&fp=chrome#DE%201
+vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=tcp&security=reality&sni=www.example.com&fp=firefox&pbk=PUBLICKEYEXAMPLE&sid=0123abcd&spx=%2F&flow=xtls-rprx-vision&encryption=none#NL%20reality
+vless://11111111-2222-3333-4444-555555555555@203.0.113.11:443?type=grpc&security=tls&serviceName=grpcsvc&mode=gun&authority=a.example.com&sni=a.example.com#grpc%20one
+vless://11111111-2222-3333-4444-555555555555@203.0.113.12:443?type=xhttp&security=tls&path=%2Fx&host=x.example.com&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%7D#xhttp
+vless://11111111-2222-3333-4444-555555555555@203.0.113.13:80?type=httpupgrade&path=%2Fup&host=up.example.com#upgrade
+vless://11111111-2222-3333-4444-555555555555@203.0.113.14:80?type=tcp&headerType=http&host=h1.example.com,h2.example.com&path=%2Fp#tcp%20http
+trojan://example-trojan-pass@198.51.100.20:8443?sni=tr.example.com#Trojan%20%F0%9F%87%A9%F0%9F%87%AA
+vmess://eyJ2IjogIjIiLCAicHMiOiAidm0gd3MiLCAiYWRkIjogInZtLmV4YW1wbGUuY29tIiwgInBvcnQiOiAiNDQzIiwgImlkIjogImFhYWFhYWFhLWJiYmItY2NjYy1kZGRkLWVlZWVlZWVlZWVlZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYXV0byIsICJuZXQiOiAid3MiLCAidHlwZSI6ICJub25lIiwgImhvc3QiOiAiY2RuLmV4YW1wbGUuY29tIiwgInBhdGgiOiAiL3ZtIiwgInRscyI6ICJ0bHMiLCAic25pIjogImNkbi5leGFtcGxlLmNvbSIsICJhbHBuIjogImgyLGh0dHAvMS4xIiwgImZwIjogImNocm9tZSJ9
+vmess://eyJ2IjogIjIiLCAicHMiOiAidm0ga2NwIiwgImFkZCI6ICIxOTguNTEuMTAwLjMxIiwgInBvcnQiOiAiOTAwMCIsICJpZCI6ICJhYWFhYWFhYS1iYmJiLWNjY2MtZGRkZC1lZWVlZWVlZWVlZWUiLCAiYWlkIjogIjAiLCAic2N5IjogImFlcy0xMjgtZ2NtIiwgIm5ldCI6ICJrY3AiLCAidHlwZSI6ICJ3ZWNoYXQtdmlkZW8iLCAiaG9zdCI6ICIiLCAicGF0aCI6ICJzZWVkdmFsdWUiLCAidGxzIjogIiJ9
+vmess://eyJ2IjogIjIiLCAicHMiOiAidm0gZ3JwYyIsICJhZGQiOiAiMTk4LjUxLjEwMC4zMiIsICJwb3J0IjogIjQ0MyIsICJpZCI6ICJhYWFhYWFhYS1iYmJiLWNjY2MtZGRkZC1lZWVlZWVlZWVlZWUiLCAibmV0IjogImdycGMiLCAidHlwZSI6ICJtdWx0aSIsICJwYXRoIjogInN2YyIsICJ0bHMiOiAidGxzIiwgInNuaSI6ICJnLmV4YW1wbGUuY29tIn0=
+ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpleGFtcGxlLXBhc3M@198.51.100.40:8388#ss%20new
+ss://YWVzLTI1Ni1nY206b2xkLXBhc3NAMTk4LjUxLjEwMC40MTo4Mzg4#ss%20old
+vless://11111111-2222-3333-4444-555555555555@203.0.113.15:443?type=ws&security=tls#12345

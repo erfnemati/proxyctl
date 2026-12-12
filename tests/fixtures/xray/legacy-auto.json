@@ -1,0 +1,541 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "inbounds": [
+    {
+      "tag": "local",
+      "listen": "127.0.0.1",
+      "port": 10808,
+      "protocol": "mixed",
+      "settings": {
+        "auth": "noauth",
+        "udp": false
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "pin-10810",
+      "listen": "127.0.0.1",
+      "port": 10810,
+      "protocol": "mixed",
+      "settings": {
+        "auth": "noauth",
+        "udp": false
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "pin-10811",
+      "listen": "127.0.0.1",
+      "port": 10811,
+      "protocol": "mixed",
+      "settings": {
+        "auth": "noauth",
+        "udp": false
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "ws",
+        "wsSettings": {
+          "path": "/ws",
+          "host": "example.com"
+        },
+        "tlsSettings": {
+          "serverName": "example.com",
+          "fingerprint": "chrome"
+        },
+        "security": "tls"
+      },
+      "tag": "c-DE-1"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.10",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "realitySettings": {
+          "serverName": "www.example.com",
+          "fingerprint": "firefox",
+          "publicKey": "PUBLICKEYEXAMPLE",
+          "shortId": "0123abcd",
+          "spiderX": "/"
+        },
+        "security": "reality"
+      },
+      "tag": "c-NL-reality"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.11",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "grpcsvc",
+          "multiMode": false,
+          "authority": "a.example.com"
+        },
+        "tlsSettings": {
+          "serverName": "a.example.com"
+        },
+        "security": "tls"
+      },
+      "tag": "c-grpc-one"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.12",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/x",
+          "host": "x.example.com",
+          "mode": "packet-up",
+          "extra": {
+            "xPaddingBytes": "100-1000"
+          }
+        },
+        "tlsSettings": {
+          "serverName": "x.example.com"
+        },
+        "security": "tls"
+      },
+      "tag": "c-xhttp"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.13",
+            "port": 80,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "httpupgrade",
+        "httpupgradeSettings": {
+          "path": "/up",
+          "host": "up.example.com"
+        },
+        "security": "none"
+      },
+      "tag": "c-upgrade"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.14",
+            "port": 80,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "rawSettings": {
+          "header": {
+            "type": "http",
+            "request": {
+              "path": [
+                "/p"
+              ],
+              "headers": {
+                "Host": [
+                  "h1.example.com",
+                  "h2.example.com"
+                ]
+              }
+            }
+          }
+        },
+        "security": "none"
+      },
+      "tag": "c-tcp-http"
+    },
+    {
+      "protocol": "trojan",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.51.100.20",
+            "port": 8443,
+            "password": "example-trojan-pass"
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "tlsSettings": {
+          "serverName": "tr.example.com"
+        },
+        "security": "tls"
+      },
+      "tag": "c-Trojan"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "vm.example.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "ws",
+        "wsSettings": {
+          "path": "/vm",
+          "host": "cdn.example.com"
+        },
+        "tlsSettings": {
+          "serverName": "cdn.example.com",
+          "fingerprint": "chrome",
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ]
+        },
+        "security": "tls"
+      },
+      "tag": "c-vm-ws"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "198.51.100.31",
+            "port": 9000,
+            "users": [
+              {
+                "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                "security": "aes-128-gcm"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "kcp",
+        "kcpSettings": {
+          "header": {
+            "type": "wechat-video"
+          },
+          "seed": "seedvalue"
+        },
+        "security": "none"
+      },
+      "tag": "c-vm-kcp"
+    },
+    {
+      "protocol": "vmess",
+      "settings": {
+        "vnext": [
+          {
+            "address": "198.51.100.32",
+            "port": 443,
+            "users": [
+              {
+                "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                "security": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "grpc",
+        "grpcSettings": {
+          "serviceName": "svc",
+          "multiMode": true
+        },
+        "tlsSettings": {
+          "serverName": "g.example.com"
+        },
+        "security": "tls"
+      },
+      "tag": "c-vm-grpc"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.51.100.40",
+            "port": 8388,
+            "method": "chacha20-ietf-poly1305",
+            "password": "example-pass"
+          }
+        ]
+      },
+      "tag": "c-ss-new"
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "servers": [
+          {
+            "address": "198.51.100.41",
+            "port": 8388,
+            "method": "aes-256-gcm",
+            "password": "old-pass"
+          }
+        ]
+      },
+      "tag": "c-ss-old"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "203.0.113.15",
+            "port": 443,
+            "users": [
+              {
+                "id": "11111111-2222-3333-4444-555555555555",
+                "encryption": "none"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "ws",
+        "wsSettings": {
+          "path": "/",
+          "host": ""
+        },
+        "tlsSettings": {},
+        "security": "tls"
+      },
+      "tag": "c-vless-12345"
+    },
+    {
+      "tag": "direct",
+      "protocol": "freedom"
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "ip": [
+          "geoip:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "geoip:ir"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:ir"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "pin-10810"
+        ],
+        "outboundTag": "c-DE-1"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "pin-10811"
+        ],
+        "outboundTag": "c-NL-reality"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:openai",
+          "domain:example.org"
+        ],
+        "outboundTag": "c-DE-1"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "full:api.example.net"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "198.51.100.0/24",
+          "geoip:de"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "keyword:ads",
+          "regexp:^track\\."
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:category-ads"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "balancerTag": "auto"
+      }
+    ],
+    "balancers": [
+      {
+        "tag": "auto",
+        "selector": [
+          "c-"
+        ],
+        "fallbackTag": "c-DE-1",
+        "strategy": {
+          "type": "leastPing"
+        }
+      }
+    ]
+  },
+  "api": {
+    "tag": "api",
+    "listen": "127.0.0.1:10809",
+    "services": [
+      "RoutingService"
+    ]
+  },
+  "observatory": {
+    "subjectSelector": [
+      "c-"
+    ],
+    "probeUrl": "https://www.gstatic.com/generate_204",
+    "probeInterval": "5m",
+    "enableConcurrency": true
+  }
+}

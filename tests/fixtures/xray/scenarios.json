@@ -1,0 +1,98 @@
+{
+ "auto": {
+  "active": "auto",
+  "routes": [
+   {
+    "match": [
+     "geosite:openai",
+     "domain:example.org"
+    ],
+    "via": "DE-1"
+   },
+   {
+    "match": [
+     "198.51.100.0/24",
+     "geoip:de",
+     "full:api.example.net"
+    ],
+    "via": "direct"
+   },
+   {
+    "match": [
+     "keyword:ads",
+     "regexp:^track\\."
+    ],
+    "via": "block"
+   },
+   {
+    "match": [
+     "geosite:category-ads"
+    ],
+    "via": "gone-one"
+   }
+  ],
+  "pins": {
+   "10810": "DE-1",
+   "10811": "NL-reality"
+  },
+  "n": 13
+ },
+ "active": {
+  "active": "NL-reality",
+  "routes": [
+   {
+    "match": [
+     "geosite:openai",
+     "domain:example.org"
+    ],
+    "via": "DE-1"
+   },
+   {
+    "match": [
+     "198.51.100.0/24",
+     "geoip:de",
+     "full:api.example.net"
+    ],
+    "via": "direct"
+   },
+   {
+    "match": [
+     "keyword:ads",
+     "regexp:^track\\."
+    ],
+    "via": "block"
+   },
+   {
+    "match": [
+     "geosite:category-ads"
+    ],
+    "via": "gone-one"
+   }
+  ],
+  "pins": {
+   "10810": "DE-1",
+   "10811": "NL-reality"
+  },
+  "n": 13
+ },
+ "single": {
+  "active": "auto",
+  "routes": [],
+  "pins": {},
+  "n": 1
+ },
+ "single-active": {
+  "active": "vm-ws",
+  "routes": [
+   {
+    "match": [
+     "geosite:openai",
+     "domain:example.org"
+    ],
+    "via": "DE-1"
+   }
+  ],
+  "pins": {},
+  "n": 13
+ }
+}
