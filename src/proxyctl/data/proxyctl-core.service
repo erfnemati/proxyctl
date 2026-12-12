@@ -1,0 +1,34 @@
+[Unit]
+Description=proxyctl proxy core (Xray) on 127.0.0.1
+Documentation=man:proxyctl(8)
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+User=_proxyctl
+Group=_proxyctl
+Environment=XRAY_LOCATION_ASSET=/var/lib/proxyctl/geo
+ExecStart=/var/lib/proxyctl/cores/xray/current/xray run -c /var/lib/proxyctl/core/config.json
+# Always running: started at boot, and brought back however it stops except by systemctl stop.
+Restart=always
+RestartSec=5s
+LimitNOFILE=1048576
+# The core only needs outgoing connections and ports above 1024.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -144,3 +144,37 @@ def split(text):
         except (binascii.Error, ValueError):
             return []
     return [w for w in text.split() if "://" in w]
+
+
+def add_to_state(state, link_list, origin, supports, name=None):
+    """Add share links to a state as connections. Links that cannot be read, that the core
+    cannot run (`supports(endpoint)` -> (ok, reason)) or whose server is already there are
+    skipped and counted by reason. Returns (added names, {reason: count})."""
+    from proxyctl.model import Connection, Origin, new_name
+
+    taken = set(state.names())
+    seen = {c.ident(): c.name for c in state.connections}
+    added, skipped = [], {}
+
+    def skip(why):
+        skipped[why] = skipped.get(why, 0) + 1
+
+    for link in link_list:
+        try:
+            remark, e = parse(link)
+        except LinkError as err:
+            skip(str(err))
+            continue
+        ok, why = supports(e)
+        if not ok:
+            skip(why)
+            continue
+        if e.ident() in seen:
+            skip(f"already there as {seen[e.ident()]}")
+            continue
+        n = new_name(name or remark, e.protocol, taken)
+        seen[e.ident()] = n
+        state.connections.append(Connection(n, e, remark=remark,
+                                            origin=Origin(origin.kind, origin.ref, origin.id)))
+        added.append(n)
+    return added, skipped
