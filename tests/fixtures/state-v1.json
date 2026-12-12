@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "active": "auto",
+  "connections": [
+    {
+      "name": "de-1",
+      "remark": "DE 1",
+      "test": {"ok": true, "ms": 420, "mbs": 8.1, "at": "2026-01-01 10:00"},
+      "origin": {"kind": "sub", "ref": "main", "id": "1"},
+      "endpoint": {
+        "protocol": "vless",
+        "address": "example.com",
+        "port": 443,
+        "secret": "11111111-2222-3333-4444-555555555555",
+        "params": {"type": "ws", "security": "tls", "sni": "example.com", "path": "/ws"}
+      }
+    },
+    {
+      "name": "nl-1",
+      "test": {"ok": true, "ms": 650, "mbs": null},
+      "origin": {"kind": "link"},
+      "endpoint": {
+        "protocol": "trojan",
+        "address": "198.51.100.20",
+        "port": 8443,
+        "secret": "example-password",
+        "params": {"security": "tls", "sni": "nl.example.com"}
+      }
+    }
+  ],
+  "subscriptions": {"main": {"url": "https://example.com/sub", "user_agent": null}},
+  "sources": {"v2rayn": {"kind": "v2rayn", "db": "/home/user/.local/share/v2rayN/guiConfigs/guiNDB.db", "sync": true, "digest": "0000"}},
+  "routes": [{"match": ["geosite:openai"], "via": "de-1", "always": false}],
+  "dns": [{"match": ["geosite:ir", "domain:lan"], "via": "network"}],
+  "pins": {"10810": "de-1"},
+  "kill": ["domain:example.org", "198.51.100.0/24"],
+  "geo": {"default": {"geosite": {"url": "https://example.com/geosite.dat", "version": "1"}, "geoip": {"url": "https://example.com/geoip.dat"}}}
+}

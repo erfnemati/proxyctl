@@ -1,0 +1,29 @@
+# proxyctl settings. Written by the admin, only read by proxyctl; every key is explained in
+# docs/config.md. Keys left out keep their defaults (the values shown here).
+
+mode = "managed"                # managed: proxyctl runs the core | external: another app does
+core = { kind = "xray", probe_url = "https://www.gstatic.com/generate_204" }
+
+[proxy]
+address = "127.0.0.1"           # external mode: where the other app listens
+port = 10808                    # HTTP and SOCKS on one port
+api_port = 10809                # core API: tells which connection "auto" picked
+no_proxy = ["localhost", "127.0.0.1", "::1", ".local"]    # the private ranges are added
+
+[guard]
+kill_switch = "domains"         # domains: only the kill list is closed; all: everything is
+allow_users = []                # besides the core's own user
+allow_groups = []               # e.g. the group v2rayN is started under
+direct_allow = []               # CIDRs any program may reach directly
+block_forward = true            # containers and VMs are held to the same rules
+external_configs = []           # external mode: core configs to read server names from
+trial_seconds = 120
+wireguard = { connections = [], mark_base = 51820 }    # NetworkManager WireGuard connections
+
+[dns]
+network_servers = "auto"        # the network's own DNS, or fixed addresses
+other = "auto"                  # names with no rule: proxy | network | auto (by kill_switch)
+doh = [{ ip = "1.1.1.1", name = "cloudflare-dns.com" }, { ip = "8.8.8.8", name = "dns.google" }]
+# A DNS that only answers while a VPN connection is up; DNS rules name it with --via office:
+# resolver = [{ name = "office", servers = ["192.0.2.53"], when_connection = ["Office-VPN"] }]
+resolver = []

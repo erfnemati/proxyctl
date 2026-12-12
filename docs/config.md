@@ -1,0 +1,58 @@
+# config.toml
+
+`/etc/proxyctl/config.toml` (mode 0600) holds the settings. A person writes it; proxyctl only
+reads it. A missing file means all defaults. Unknown keys and wrong types are refused with the
+key's full name. A commented example is in `src/proxyctl/data/config.example.toml`.
+
+What commands add and remove (connections, subscriptions, routes, pins, DNS rules, the kill
+list, geo sources) is not here but in `/var/lib/proxyctl/state.json`, written only by proxyctl.
+
+## Top level
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `"managed"` | `managed`: proxyctl runs its own core. `external`: another app (v2rayN) runs the proxy; proxyctl only guards and points tools at it. |
+
+## `[core]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `kind` | `"xray"` | the proxy core; only Xray for now |
+| `probe_url` | `https://www.gstatic.com/generate_204` | URL that `auto` and `test` probe; must answer 204 |
+| `probe_interval` | `"5m"` | how often `auto` probes every connection (`30s`, `5m`, `1h`) |
+| `speed_url` | `https://cachefly.cachefly.net/50mb.test` | file `test --speed` downloads |
+| `releases` | `https://api.github.com/repos/XTLS/Xray-core/releases` | release API that `core install` and `core update` read (GitHub format) |
+| `user` | `"_proxyctl"` | system user the core runs as; the kill switch lets only it out |
+
+## `[proxy]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `address` | `"127.0.0.1"` | where the proxy listens; in external mode, where the other app listens |
+| `port` | `10808` | HTTP and SOCKS on one port |
+| `api_port` | `10809` | the core's API (routing service only), which tells which connection `auto` picked |
+| `no_proxy` | `["localhost", "127.0.0.1", "::1", ".local"]` | names tools reach directly; the private ranges are added |
+
+## `[guard]`
+
+Used from step 7 of the plan on; validated now.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `kill_switch` | `"domains"` | `domains`: only the kill list is closed to everyone but the proxy; `all`: only the proxy may reach the internet |
+| `allow_users` | `[]` | users that may go out directly, besides the core's own user |
+| `allow_groups` | `[]` | groups that may go out directly (for example the group v2rayN runs under) |
+| `direct_allow` | `[]` | CIDRs any program may reach directly |
+| `block_forward` | `true` | containers and VMs are held to the same rules |
+| `external_configs` | `[]` | external mode: core configs to read the proxy servers' names from |
+| `trial_seconds` | `120` | how long `guard try` waits for `guard keep` (30 to 3600) |
+| `wireguard` | `{ connections = [], mark_base = 51820 }` | NetworkManager WireGuard connections whose packets are marked and let out |
+
+## `[dns]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `network_servers` | `"auto"` | the network's own DNS servers, or a fixed list of addresses |
+| `other` | `"auto"` | names with no DNS rule: `proxy`, `network`, or `auto` (proxy when `kill_switch = "all"`) |
+| `doh` | Cloudflare and Google | DoH servers used through the proxy, each `{ ip, name }` |
+| `resolver` | `[]` | named DNS servers that answer while a VPN connection is up: `{ name, servers, when_connection }`; DNS rules use them with `--via NAME` |
