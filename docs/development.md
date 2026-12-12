@@ -101,8 +101,8 @@ with `ip_forward=1` and masquerades it) and the client, which runs `client_test.
 `tools_test.py`, `init_test.py`, `guard_test.py`, `v2rayn_test.py` and `external_test.py` as
 root, in that order (`TESTS="client guard"` runs only some; all need `client` first).
 `package_test.py` runs in a fresh client container of its own (`TESTS=package` alone works):
-it removes the image's `/usr/local/bin/proxyctl`, lets dpkg install man pages (the slim image
-leaves them out) and gives maintainer scripts the stand-ins through `apt-get -o DPkg::Path=`.
+it removes the image's `/usr/local/bin/proxyctl`, lets dpkg install man pages and docs (the
+slim image leaves them out) and gives maintainer scripts the stand-ins through `apt-get -o DPkg::Path=`.
 `migrate_test.py` also gets its own container: it builds an old install (real Xray as
 `xray.service`, the guard stand-in on with its table and DNS, old tool files), installs the
 package and migrates it several ways; it takes a few minutes (one trial runs out on its own). The image is rebuilt when the Dockerfile or a stand-in changes
@@ -162,7 +162,9 @@ Packaging (step 12):
 - The package installs the Python code in `/usr/share/proxyctl/` with a launcher
   `/usr/bin/proxyctl` (`python3 -I`), not into `dist-packages`; postinst byte-compiles it and
   prerm removes the `__pycache__` directories. Man pages, completion files (bash, zsh, fish),
-  copyright and README are installed.
+  copyright, README, CHANGELOG, LICENSE and every `docs/*.md` (in
+  `/usr/share/doc/proxyctl/docs/`) are installed. The Markdown stays uncompressed so README's
+  links work offline; a unit test checks every relative link in the package resolves.
 - postinst: `_proxyctl` user, `/etc/proxyctl`, `/var/lib/proxyctl`, `daemon-reload`, then
   `proxyctl package-hook configure OLD_VERSION`: state.json upgraded if its schema is old; the
   core is re-applied and restarted only if it was running (otherwise only its unit text is

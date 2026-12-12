@@ -145,7 +145,8 @@ To see the generated firewall and DNS files without changing anything:
 ## Getting back in when locked out
 
 Try these in order. You need root, so keep a way to get a root shell (the console of your
-server provider, a local keyboard).
+server provider, a local keyboard). This page is also on the machine, for when nothing loads:
+`less /usr/share/doc/proxyctl/docs/guard.md`.
 
 **1. Wait.** A trial turns itself off. `sudo proxyctl guard status` shows the time left.
 

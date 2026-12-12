@@ -14,7 +14,11 @@ Layout of the package:
     /usr/share/man/man8/proxyctl*.8.gz        the man pages (docs/man/)
     /usr/share/bash-completion/completions/proxyctl, /usr/share/zsh/vendor-completions/_proxyctl,
     /usr/share/fish/vendor_completions.d/proxyctl.fish
-    /usr/share/doc/proxyctl/copyright, README.md
+    /usr/share/doc/proxyctl/copyright, README.md, CHANGELOG.md, LICENSE
+    /usr/share/doc/proxyctl/docs/*.md         the guides, so README's links work offline
+
+The Markdown files stay uncompressed (Debian compresses large docs) so their links between each
+other keep working, also for someone locked out with no internet.
 """
 import argparse
 import gzip
@@ -41,6 +45,7 @@ from proxyctl.cli import main  # noqa: E402
 
 sys.exit(main())
 """
+DOC_FILES = ("README.md", "CHANGELOG.md", "LICENSE")   # next to copyright; README links them
 COMPLETIONS = {"proxyctl.bash": "usr/share/bash-completion/completions/proxyctl",
                "_proxyctl": "usr/share/zsh/vendor-completions/_proxyctl",
                "proxyctl.fish": "usr/share/fish/vendor_completions.d/proxyctl.fish"}
@@ -87,7 +92,12 @@ def payload(mtime):
     for n, dest in COMPLETIONS.items():
         files[dest] = (read(os.path.join(ROOT, "packaging", "completion", n)), 0o644)
     files["usr/share/doc/proxyctl/copyright"] = (read(os.path.join(DEBIAN, "copyright")), 0o644)
-    files["usr/share/doc/proxyctl/README.md"] = (read(os.path.join(ROOT, "README.md")), 0o644)
+    for n in DOC_FILES:
+        files[f"usr/share/doc/proxyctl/{n}"] = (read(os.path.join(ROOT, n)), 0o644)
+    docs = os.path.join(ROOT, "docs")
+    for n in sorted(os.listdir(docs)):
+        if n.endswith(".md"):
+            files[f"usr/share/doc/proxyctl/docs/{n}"] = (read(os.path.join(docs, n)), 0o644)
     return files
 
 

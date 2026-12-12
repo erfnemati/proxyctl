@@ -61,6 +61,9 @@ Everything about getting the package, including for a machine with no open inter
 
 ## Documentation
 
+The package installs these pages in `/usr/share/doc/proxyctl/docs/`, so they can be read on a
+machine with no internet.
+
 | Page | What is in it |
 |---|---|
 | [install.md](docs/install.md) | install, upgrade, remove, machines without internet |

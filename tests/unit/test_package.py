@@ -3,6 +3,7 @@ import gzip
 import io
 import json
 import os
+import re
 import sys
 import tarfile
 import tempfile
@@ -69,6 +70,30 @@ class BuildDebTest(unittest.TestCase):
         self.assertIn("./usr/share/proxyctl/proxyctl/cli/__init__.py", data)
         self.assertFalse(any("__pycache__" in n for n in data))
         self.assertTrue(all(m.uid == 0 and m.gid == 0 for m, _ in data.values()))
+
+    def test_guides_and_their_links(self):
+        # README's links into docs/ must work in /usr/share/doc/proxyctl, with no internet
+        data = self.members("data.tar.gz")
+        base = "./usr/share/doc/proxyctl/"
+        guides = sorted(n for n in os.listdir(os.path.join(ROOT, "docs")) if n.endswith(".md"))
+        for n in guides:
+            with open(os.path.join(ROOT, "docs", n), "rb") as f:
+                self.assertEqual(data[base + "docs/" + n][1], f.read(), n)
+        for n in ("README.md", "CHANGELOG.md", "LICENSE", "copyright"):
+            self.assertIn(base + n, data)
+        pages = [p for p in data if p.startswith(base) and p.endswith(".md")]
+        self.assertGreater(len(pages), len(guides))
+        checked = 0
+        for page in pages:
+            text = data[page][1].decode()
+            for target in re.findall(r"\]\(([^)\s]+)\)", text):
+                if re.match(r"[a-z]+:", target) or target.startswith("#"):
+                    continue
+                path = os.path.normpath(os.path.join(os.path.dirname(page),
+                                                     target.split("#")[0]))
+                self.assertIn("./" + path, data, f"{page} links to {target}")
+                checked += 1
+        self.assertGreater(checked, 20)
 
     def test_control(self):
         ctrl = self.members("control.tar.gz")

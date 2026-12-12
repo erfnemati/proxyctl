@@ -26,8 +26,9 @@ turned recommended packages off, and you want the kill switch:
 
     sudo apt install nftables dnsmasq-base dnscrypt-proxy
 
-Installing changes nothing about your network. It adds the command, the man pages, shell
-completion, a system user `_proxyctl`, and the folders `/etc/proxyctl` and `/var/lib/proxyctl`.
+Installing changes nothing about your network. It adds the command, the man pages, these
+guides (in `/usr/share/doc/proxyctl/docs/`, readable offline), shell completion, a system user
+`_proxyctl`, and the folders `/etc/proxyctl` and `/var/lib/proxyctl`.
 
 Debian's `dnscrypt-proxy` package may start its own service. proxyctl runs its own copy, so
 turn the other one off (`proxyctl guard setup` warns about it):

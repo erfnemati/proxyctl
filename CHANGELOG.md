@@ -3,6 +3,26 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `guard.forward_allow_from`: interfaces whose forwarded traffic guard leaves alone, for a
+  machine that routes for others on purpose (a WireGuard server, a shared hotspot).
+- The package installs the guides in `/usr/share/doc/proxyctl/docs/`, with the changelog and
+  license next to the README, so the README's links work on a machine with no internet.
+
+### Fixed
+
+- A reboot during a trial always ends with working DNS and the kept state. Before, a reboot
+  during the first `guard try` without `guard setup` left `/etc/resolv.conf` pointing at
+  guard's DNS, which was no longer running. `try` now enables the boot unit first; without
+  `guard setup` only for that trial.
+- `kill_switch = "all"` holds forwarded traffic from every interface, so virtual machines on
+  `virbr0` and other bridges are held like containers. Before, only interfaces named `docker*`
+  and `br-*` were. After upgrading, machines this one routes for lose direct internet in `all`
+  mode unless their interface is in `guard.forward_allow_from`.
+
 ## 0.1.0
 
 First version. Tested in containers only; see

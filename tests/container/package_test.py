@@ -8,6 +8,7 @@ The image's /usr/local/bin/proxyctl (proxyctl from /src) is removed first, so on
 packaged one runs. Every check prints PASS or FAIL; the exit status is the number of failures."""
 import json
 import os
+import re
 import sys
 import time
 
@@ -87,8 +88,9 @@ doh = [{ ip = "198.51.100.10", name = "doh.test" }]
 
 def main():
     sh("rm -f /usr/local/bin/proxyctl")
-    # The slim image tells dpkg to leave out man pages; a normal system installs them.
-    sh("sed -i '/usr\\/share\\/man/d' /etc/dpkg/dpkg.cfg.d/docker")
+    # The slim image tells dpkg to leave out man pages and docs; a normal system installs them.
+    sh("sed -i '/usr\\/share\\/man/d; /path-exclude \\/usr\\/share\\/doc\\/\\*$/d' "
+       "/etc/dpkg/dpkg.cfg.d/docker")
     orig_resolv = read("/etc/resolv.conf")
     orig_env = read("/etc/environment")
     v1 = build()
@@ -102,6 +104,14 @@ def main():
     check("version", px("version").startswith("proxyctl "))
     check("man pages", all(sh(f"man -w {p}")[0] == 0 for p in
                            ("proxyctl", "proxyctl-guard", "proxyctl-bundle", "proxyctl-migrate")))
+    doc = "/usr/share/doc/proxyctl"
+    check("the guides, next to README", all(os.path.exists(f"{doc}/{p}") for p in (
+        "README.md", "CHANGELOG.md", "copyright", "docs/guard.md", "docs/install.md",
+        "docs/troubleshooting.md")))
+    readme = read(f"{doc}/README.md") or ""
+    links = [x.split("#")[0] for x in re.findall(r"\]\((docs/[^)\s]+)\)", readme)]
+    check("README's links to docs/ work offline", links and all(
+        os.path.exists(f"{doc}/{x}") for x in links), str(links))
     check("completions", all(os.path.exists(p) for p in (
         "/usr/share/bash-completion/completions/proxyctl",
         "/usr/share/zsh/vendor-completions/_proxyctl",

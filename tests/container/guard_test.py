@@ -6,7 +6,8 @@ normal user is rejected, the core's user passes, the kill set fills on lookup th
 the proxy), DNS rules and kill entries applying directly, `off` with a broken config and state,
 boot, a reboot during a trial (the first one, without guard setup, and one over kept
 rules), and forwarded traffic from the guest container (guest.py), which routes through this
-one like a virtual machine on a bridge. Every check prints PASS or FAIL; the exit status is the number of failures."""
+one like a virtual machine on a bridge. Every check prints PASS or FAIL; the exit status is the
+number of failures."""
 import json
 import os
 import shutil
