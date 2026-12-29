@@ -57,6 +57,7 @@ The package installs these pages in `/usr/share/doc/proxyctl/docs/`.
 - [config.md](docs/config.md): every key of `config.toml`
 - [cli.md](docs/cli.md): every command and option (also `man proxyctl`)
 - [troubleshooting.md](docs/troubleshooting.md)
+- [roadmap.md](docs/roadmap.md): macOS and Windows
 - [migrating.md](docs/migrating.md): from the older private scripts
 - [design-notes.md](docs/design-notes.md): why it behaves the way it does
 - [development.md](docs/development.md): code layout, tests, releases
