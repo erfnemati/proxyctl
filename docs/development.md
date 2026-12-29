@@ -54,7 +54,8 @@ What later steps need to know, and the hooks already in place for them:
 - `pipeline.py`: `Context`, `apply()` (render, test, swap, restart, verify, roll back, save) and
   `swap_files()` for binaries and geo files.
 - `net.py` (downloads through the proxy, checksums), `geo.py` (geosite/geoip reader and writer),
-  `updates.py` (core and geo install, update, rollback), `subscriptions.py`, `probe.py` (`test`).
+  `updates.py` (core and geo install, update, rollback; proxyctl's own update), `autoupdate.py`
+  (the timer and its switch), `routing.py` (which route takes a host, for `doctor`), `subscriptions.py`, `probe.py` (`test`).
 - `cli/`: `common.py` (output, context, `change()`, numbering), `status.py`, `conn.py` (conn
   group, `use`, the list/add/remove shortcuts), `route.py` (route, pin), `maint.py` (core, geo,
   sub, test, update), `tools.py` (tools, doctor), `admin.py` (init, config, preset),
@@ -143,7 +144,12 @@ and the network are removed at the end; the image stays for the next run unless 
   port). Removing a connection still removes its pins. Removing the last connection is refused,
   as before.
 - `core install` takes the geo files bundled in the Xray zip as the default source when there
-  are none yet, so a fresh install works without a region preset.
+  are none yet, so a fresh install works without a region preset. They have no URL in the state;
+  `updates.geo_url()` gives them the core's `geo_urls` until an update stores one.
+- `auto` as a route's target is the same balancer as the default rule's; `Core.balances(state)`
+  says whether the config has it.
+- `proxyctl-update.timer` and `.service` are written by `autoupdate.sync()`, called by `init`,
+  `apply`, `config edit`, `migrate finish`, the package's `configure` hook and the scheduled run.
 - A geo file from a URL is installed only with a published SHA-256 (GitHub release digest, or a
   `.sha256sum`/`.sha256` file next to it); otherwise give a local file.
 - After a restart the pipeline looks again after one second, because a core that fails on a

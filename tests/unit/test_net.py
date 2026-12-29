@@ -14,6 +14,11 @@ class NetTest(unittest.TestCase):
         self.assertEqual(net.find_sha(text, "geosite.dat"), SHA)
         self.assertIsNone(net.find_sha("nothing"))
 
+    def test_listed_sha_wants_the_exact_name(self):
+        text = f"{'b' * 64}  ./x_1_all.deb.old\n{SHA} *./x_1_all.deb\n"
+        self.assertEqual(net.listed_sha(text, "x_1_all.deb"), SHA)
+        self.assertIsNone(net.listed_sha(f"{SHA}  other.deb\n", "x_1_all.deb"))
+
     def test_verify(self):
         data = b"hello"
         net.verify(data, net.sha256(data), "x")

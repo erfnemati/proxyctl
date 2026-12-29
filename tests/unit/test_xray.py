@@ -70,6 +70,33 @@ class RenderTest(unittest.TestCase):
         tags = [r.get("outboundTag") or r.get("balancerTag") for r in self.rules(s)]
         self.assertEqual(tags, ["direct", "direct", "direct", "c-NL-reality", "c-DE-1", "auto"])
 
+    def test_auto_route_uses_the_balancer(self):
+        s = state_from_links(2)
+        s.routes = [Route(["geosite:google"], "auto"),
+                    Route(["regexp:.*", "0.0.0.0/0", "::/0"], "direct")]
+        for active, last in (("auto", "auto"), ("NL-reality", "c-NL-reality")):
+            s.active = active
+            cfg = self.core.render(s, self.settings)
+            rules = cfg["routing"]["rules"][2:]
+            self.assertEqual([r.get("outboundTag") or r["balancerTag"] for r in rules],
+                             ["auto", "direct", "direct", last])
+            self.assertEqual(rules[2]["ip"], ["0.0.0.0/0", "::/0"])
+            self.assertEqual(cfg["routing"]["balancers"][0]["tag"], "auto")
+            self.assertIn("observatory", cfg)
+            self.assertIn("api", cfg)
+            self.assertTrue(self.core.balances(s))
+        s.routes = []
+        self.assertNotIn("observatory", self.core.render(s, self.settings))
+        self.assertFalse(self.core.balances(s))
+
+    def test_auto_route_with_one_connection(self):
+        s = state_from_links(1)
+        s.routes = [Route(["geosite:google"], "auto")]
+        cfg = self.core.render(s, self.settings)
+        self.assertEqual(cfg["routing"]["rules"][2]["outboundTag"], "c-DE-1")
+        self.assertNotIn("balancers", cfg["routing"])
+        self.assertNotIn("observatory", cfg)
+
     def test_gone_pin_and_route_block(self):
         s = state_from_links(2)
         s.routes = [Route(["domain:example.org"], "gone")]

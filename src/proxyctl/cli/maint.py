@@ -1,7 +1,8 @@
 """core, geo, sub, test and update: everything that downloads or measures."""
+import contextlib
 import os
 
-from proxyctl import geo, probe, subscriptions, updates
+from proxyctl import autoupdate, geo, pipeline, probe, subscriptions, updates
 from proxyctl.cli.common import (
     SAFE_ERRORS,
     Fail,
@@ -92,7 +93,8 @@ def cmd_geo_list(ctx, args, out):
                 count = None
             rows.append({"source": name, "kind": kind, "file": os.path.basename(path),
                          "version": gf.version if gf else None,
-                         "url": bool(gf and gf.url), "categories": count})
+                         "url": bool(updates.geo_url(ctx, name, kind, gf)),
+                         "categories": count})
     if out.as_json:
         out.json(rows)
         return
@@ -260,8 +262,47 @@ def cmd_test(ctx, args, out):
 
 # ---------- update ----------
 
+class NothingNew(Exception):
+    """Leaves change() without applying anything."""
+
+
+def cmd_update_auto(ctx, args, out):
+    if args.switch:
+        need_root(ctx)
+        autoupdate.switch(ctx, args.switch == "on")
+        line = autoupdate.sync(ctx)
+        if args.switch == "on" and autoupdate.why_off(ctx):
+            raise Fail(line)
+    else:
+        line = autoupdate.describe(ctx)
+    if out.as_json:
+        out.json({"on": autoupdate.why_off(ctx) is None,
+                  "interval": ctx.settings.update.interval, "parts": autoupdate.parts(ctx)})
+    out.say(line)
+
+
+def _scheduled_parts(ctx, out):
+    """What a run of the timer updates now."""
+    need_root(ctx)
+    line = autoupdate.sync(ctx)      # config.toml may have changed since the timer was set up
+    if autoupdate.why_off(ctx):
+        out.say(line)
+        return []
+    if ctx.settings.managed and not pipeline.core_running(ctx):
+        out.say("the core is not running, so nothing is updated")
+        return []
+    return autoupdate.parts(ctx)
+
+
 def cmd_update(ctx, args, out):
-    what = args.what
+    if args.what == "auto":
+        return cmd_update_auto(ctx, args, out)
+    if args.switch:
+        raise Fail("on and off go with auto: proxyctl update auto on|off")
+    if args.scheduled:
+        parts = _scheduled_parts(ctx, out)
+    else:
+        parts = ["core", "geo", "subs"] if args.what == "all" else [args.what]
     failed = []
 
     def step(label, fn):   # one part failing must not stop the others
@@ -271,19 +312,39 @@ def cmd_update(ctx, args, out):
             out.warn(f"{label}: {e}")
             failed.append(label)
 
-    if what in ("core", "all") and ctx.settings.managed:
+    def core():
         if ctx.core.installed():
-            step("core", lambda: _save_after(ctx, out, lambda s: [
-                updates.update_core(ctx, s, force=args.force)]))
-        elif what == "core":
+            _save_after(ctx, out, lambda s: [updates.update_core(ctx, s, force=args.force)])
+        elif args.what == "core":
             raise Fail("the core is not installed yet (proxyctl core install)")
-    if what in ("geo", "all"):
-        step("geo", lambda: _save_after(ctx, out, lambda s: updates.update_geo(
-            ctx, s, force=args.force)))
-    if what in ("subs", "all"):
-        state = load_state(ctx)
-        if state.subscriptions:
-            step("subs", lambda: _apply_subs(ctx, out, lambda s: list(s.subscriptions)))
+
+    def geo_files(state):
+        lines = []
+        for name in sorted(state.geo):
+            step(f"geo {name}", lambda name=name: lines.extend(
+                updates.update_geo(ctx, state, [name], force=args.force)))
+        return lines
+
+    def subs(state):
+        lines, before = [], len(failed)
+        for name in state.subscriptions:
+            step(f"sub {name}", lambda name=name: lines.extend(
+                subscriptions.update(ctx, state, name)))
+        if len(failed) - before == len(state.subscriptions):
+            raise NothingNew     # every one failed: nothing to apply
+        return lines
+
+    for part in parts:
+        if part == "core" and ctx.settings.managed:
+            step("core", core)
+        elif part == "geo":
+            step("geo", lambda: _save_after(ctx, out, geo_files))
+        elif part == "subs" and load_state(ctx).subscriptions:
+            with contextlib.suppress(NothingNew):
+                step("subs", lambda: warn_dangling(change(ctx, out, subs), out))
+        elif part == "self":
+            need_root(ctx)
+            step("self", lambda: out.say(updates.update_self(ctx, force=args.force)))
     if failed:
         raise Fail("not updated: " + ", ".join(failed))
 
@@ -373,8 +434,21 @@ def register(sp):
                    help="also download up to MB megabytes (default 10) through each working one")
     p.set_defaults(fn=cmd_test)
 
-    p = add_parser(sp, "update", "update the core, geo files and subscriptions",
-                   examples=["proxyctl update", "proxyctl update geo"])
-    p.add_argument("what", nargs="?", choices=["core", "geo", "subs", "all"], default="all")
+    p = add_parser(sp, "update", "update the core, geo files and subscriptions; automatic updates",
+                   description="`update` alone does the core, the geo files and the "
+                   "subscriptions. `update self` installs proxyctl's own latest release, when it "
+                   "was installed from the .deb.\n\nA systemd timer updates by itself: daily, "
+                   "geo files and subscriptions, unless [update] in config.toml says otherwise. "
+                   "`update auto` shows what is on, `update auto off` turns it off and `update "
+                   "auto on` on again.",
+                   examples=["proxyctl update", "proxyctl update geo", "proxyctl update self",
+                             "proxyctl update auto", "proxyctl update auto off"])
+    p.add_argument("what", nargs="?", choices=["core", "geo", "subs", "self", "all", "auto"],
+                   default="all", help="what to update (default: all, which leaves self out), or "
+                   "auto for the automatic updates")
+    p.add_argument("switch", nargs="?", choices=["on", "off"],
+                   help="with auto: turn the automatic updates on or off")
     p.add_argument("--force", action="store_true", help="reinstall even if unchanged")
+    p.add_argument("--scheduled", action="store_true",
+                   help="what the timer runs: the parts config.toml says, if the core runs")
     p.set_defaults(fn=cmd_update)

@@ -17,7 +17,8 @@ public and is used by people behind filtered networks.
 ## Map
 
 - `src/proxyctl/`: `model.py`, `settings.py`, `store.py`, `match.py`, `files.py` (atomic
-  write); `links.py`, `subscriptions.py`, `net.py`, `geo.py`, `updates.py`, `probe.py`,
+  write); `links.py`, `subscriptions.py`, `net.py`, `geo.py`, `updates.py`, `autoupdate.py` (timer), `probe.py`,
+  `routing.py` (which route takes a host),
   `pipeline.py` (render, test, swap, restart, roll back).
 - `cli/` (one module per command group; `common.change()` is the path for every change),
   `cores/` (Xray), `guard/` (plan, renderers, apply, checks, setup, wrap), `tools/`,

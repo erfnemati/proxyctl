@@ -11,7 +11,7 @@ from proxyctl.cli.common import (
     route_text,
     wrap,
 )
-from proxyctl.model import Route
+from proxyctl.model import ROUTE_TARGETS, Route
 
 
 def show_routes(state, out):
@@ -44,7 +44,7 @@ def cmd_route_add(ctx, args, out):
         raise Fail(str(e)) from None
 
     def fn(state):
-        via = args.via if args.via in ("direct", "block") else resolve(state, [args.via])[0]
+        via = args.via if args.via in ROUTE_TARGETS else resolve(state, [args.via])[0]
         r = Route(ms, via, args.always)
         if args.at is not None:
             if not 1 <= args.at <= len(state.routes) + 1:
@@ -115,15 +115,18 @@ def cmd_pin_remove(ctx, args, out):
 
 
 def register(sp):
-    route = add_parser(sp, "route", "send sites through one connection, direct, or nowhere",
+    route = add_parser(sp, "route", "send sites through a connection, direct, or nowhere",
                        description="Routes send what matches through one connection (by name), "
-                       "direct, or nowhere (block), with no fallback: if that connection is "
-                       "removed, the route blocks instead of leaking.\n\nMATCH: geosite:NAME, "
+                       "the fastest one (auto, whatever `use` says), direct, or nowhere (block). "
+                       "A named connection has no fallback: if it is removed, the route blocks "
+                       "instead of leaking.\n\nMATCH: geosite:NAME, "
                        "geosite:SOURCE:NAME, geoip:CC, domain:NAME (a bare name means this), "
                        "full:NAME, keyword:WORD, regexp:RE or a CIDR.",
                        examples=["proxyctl route add geosite:openai domain:example.org "
                                  "--via de-1",
                                  "proxyctl route add geoip:ir geosite:ir --via direct --always",
+                                 "proxyctl route add geosite:google geosite:github --via auto",
+                                 "proxyctl route add 'regexp:.*' 0.0.0.0/0 ::/0 --via direct",
                                  "proxyctl route move 3 1", "proxyctl route remove 2"])
     rsp = route.add_subparsers(dest="action", metavar="ACTION", required=True)
     add_parser(rsp, "list", "routes in the order they are checked").set_defaults(
@@ -131,7 +134,8 @@ def register(sp):
     p = add_parser(rsp, "add", "add a route", examples=[
         "proxyctl route add geosite:openai --via de-1 --at 1"])
     p.add_argument("match", nargs="+", metavar="MATCH")
-    p.add_argument("--via", required=True, help="connection name or number, direct, or block")
+    p.add_argument("--via", required=True, help="connection name or number, auto, direct, or "
+                   "block")
     p.add_argument("--at", type=int, metavar="N", help="put it at this position (default: last)")
     p.add_argument("--always", action="store_true",
                    help="check it before pinned ports (for example a region's own sites, "

@@ -105,6 +105,20 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertEqual(json.loads(self.ok("route", "list", "--json"))[0]["number"], 1)
 
+    def test_auto_route_and_status(self):
+        self.add_all()
+        self.ok("route", "add", "geosite:google", "--via", "auto")
+        self.ok("route", "add", "regexp:.*", "0.0.0.0/0", "::/0", "--via", "direct")
+        self.assertEqual([r["via"] for r in self.state()["routes"]], ["auto", "direct"])
+        self.assertNotIn("auto routes:", self.ok("status"))      # active is auto already
+        self.ok("use", "2")
+        out = self.ok("status")
+        self.assertIn("active: NL-reality", out)
+        self.assertIn("auto routes:", out)
+        self.assertIn("geosite:google -> auto", out)
+        self.assertNotIn("gone", out)
+        self.assertIsNone(json.loads(self.ok("status", "--json"))["auto_routes_use"])
+
     def test_pins_use_rename_remove(self):
         self.add_all()
         self.ok("pin", "add", "10810", "NL-reality")

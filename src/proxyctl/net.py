@@ -17,7 +17,11 @@ _SHA = re.compile(r"\b[0-9a-fA-F]{64}\b")
 
 
 class NetError(Exception):
-    """A download failed. Safe to print: no URL in it."""
+    """A download failed. Safe to print: no URL in it. `status` is the HTTP status, if any."""
+
+    def __init__(self, text, status=None):
+        super().__init__(text)
+        self.status = status
 
 
 def proxy_url(ctx):
@@ -44,7 +48,7 @@ def fetch(ctx, url, timeout=30, user_agent=None, use_proxy=True, limit=MAX_BYTES
         with opener(ctx, use_proxy).open(req, timeout=timeout) as r:
             data = r.read(limit + 1)
     except urllib.error.HTTPError as e:
-        raise NetError(f"download failed: HTTP {e.code}") from None
+        raise NetError(f"download failed: HTTP {e.code}", e.code) from None
     except Exception as e:
         reason = "timed out" if "timed out" in str(e) else type(e).__name__
         raise NetError(f"download failed: {reason}") from None
@@ -73,6 +77,15 @@ def find_sha(text, name=None):
                 return _SHA.search(line).group(0).lower()
     m = _SHA.search(text)
     return m.group(0).lower() if m else None
+
+
+def listed_sha(text, name):
+    """The SHA-256 a SHA256SUMS file gives for exactly this file name, or None."""
+    for line in text.splitlines():
+        sha, _, file = line.strip().partition(" ")
+        if _SHA.fullmatch(sha) and file.strip().lstrip("*").removeprefix("./") == name:
+            return sha.lower()
+    return None
 
 
 def verify(data, want, what):

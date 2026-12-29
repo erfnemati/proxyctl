@@ -23,6 +23,7 @@ class Core(ABC):
     kind = ""
     binary_name = ""
     service = "proxyctl-core.service"
+    geo_urls = {}          # "geosite"/"geoip" -> where the geo files in its releases come from
 
     def __init__(self, paths):
         self.paths = paths
@@ -110,6 +111,10 @@ class Core(ABC):
     @abstractmethod
     def unit(self, settings):
         """The text of the systemd unit that runs the core."""
+
+    @abstractmethod
+    def balances(self, state):
+        """True when the config for this state has the `auto` balancer (and its probes)."""
 
     @abstractmethod
     def auto_pick(self, settings):

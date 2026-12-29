@@ -78,3 +78,6 @@ If names inside your own network stop resolving, send them to the network's DNS:
 
     sudo proxyctl update            # core, geo files and subscriptions
     sudo proxyctl core rollback     # go back to the previous core
+
+Geo files and subscriptions update by themselves every day; `sudo proxyctl update auto off` stops
+that. See [updates.md](updates.md).

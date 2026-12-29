@@ -1,6 +1,7 @@
 """migrate plan|run|keep|rollback|finish|status: from the earlier private scripts."""
 import argparse
 
+from proxyctl import autoupdate
 from proxyctl.cli.common import Fail, add_parser, need_root
 from proxyctl.migrate import legacy
 from proxyctl.migrate import run as mrun
@@ -55,6 +56,7 @@ def cmd_finish(ctx, args, out):
     need_root(ctx)
     for line in _call(mrun.finish, ctx):
         out.say(line)
+    out.say(autoupdate.sync(ctx))
 
 
 def cmd_status(ctx, args, out):

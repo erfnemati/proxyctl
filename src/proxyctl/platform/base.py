@@ -39,6 +39,11 @@ class Paths:
     def state(self):
         return self._p("var/lib/proxyctl/state.json")
 
+    @property
+    def update_off(self):
+        """Exists while automatic updates are turned off with `update auto off`."""
+        return self._p("var/lib/proxyctl/update-off")
+
     # core
     def cores(self, kind):
         """Versions side by side: cores/<kind>/<version>/, and `current` -> the one in use."""
@@ -120,6 +125,10 @@ class Platform(ABC):
     def service(self, action, name, no_block=False):
         """Run start, stop, restart, enable, disable or reset-failed; True on success.
         `no_block` does not wait for the job (at boot, before the network targets)."""
+
+    def owns_units(self):
+        """False under --root: units written there are not this machine's."""
+        return self.paths.root == "/"
 
     @abstractmethod
     def is_active(self, name):

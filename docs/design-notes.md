@@ -15,6 +15,10 @@ scripts on filtered networks. Please keep it when you change the code.
 | Output shows verdicts, not the core's log lines. | The log can name servers, and people paste output into chats. |
 | The same server is not added twice, and names are made safe for the shell. | Subscriptions repeat servers, and remarks hold any text. |
 | Downloads are installed only with a published SHA-256. | Downloads can be tampered with on the way. |
+| A scheduled update does nothing while the core is stopped. | Somebody stopped it on purpose, and downloads would go around the proxy. |
+| A new geo file must still have the lists the rules use. | The core only checks its own routes; a kill list would get shorter without a word. |
+| proxyctl's own update runs last and holds no lock. | apt replaces the running program, and the package's scripts take the lock to restart the core. |
+| `update auto off` writes a marker file, not the config. | `config.toml` belongs to the person who wrote it. |
 | The user agent is set per subscription. | Some panels answer differently, or not at all, depending on it. |
 | `test` runs a second core as the core's own user. | Live traffic is not touched, and the kill switch lets the test out. |
 
@@ -29,6 +33,7 @@ scripts on filtered networks. Please keep it when you change the code.
 | One firewall table, changed in place, never deleted while on. | The sets of closed addresses must survive a refresh, or cached names would leak. |
 | Only outgoing and forwarded traffic is filtered; open connections pass in `all` mode. | An ssh session must survive turning the switch on. |
 | In `all` mode forwarded traffic is held whatever interface it comes in on, unless the interface is in `forward_allow_from`. | Containers and VMs use bridges with any name (`virbr0`, `lxcbr0`, `podman0`); a list of names always misses one. A machine that routes for others opts out per interface. |
+| In `all` mode root may send NTP from port 123 when ntpsec is installed. | `ntpd` opens its sockets before it changes to its own user, and the firewall sees who opened them. |
 | The revert timer starts before anything changes, outside your shell, with a token. | The session that started the trial may die, and an old timer must not end a newer trial. |
 | `try` enables the boot unit before anything changes, also without `guard setup` (for that trial only, marked by `trial-boot`). | The timer does not survive a reboot; without the boot unit, `resolv.conf` would stay pointed at a DNS service that no longer runs. |
 | A trial that runs out returns to the kept rules, not to the new ones. | An untested change must not stay. |

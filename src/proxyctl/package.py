@@ -2,7 +2,8 @@
 
 - `configure OLD_VERSION` (postinst): upgrade state.json's schema (the old file is kept as
   state.json.v<N>), rewrite the units proxyctl generated, restart the core only if it runs and
-  refresh guard only if it is on. Guard is never turned off here.
+  refresh guard only if it is on. Guard is never turned off here. The timer for automatic
+  updates is set up on a machine that was set up before (init), unless it is turned off.
 - `remove` (prerm, on `apt remove`): turn the tools off and guard off and remove guard's system
   hooks, so apt, DNS and the network work without the proxy; stop the core and its units.
 
@@ -14,7 +15,7 @@ import contextlib
 import glob
 import os
 
-from proxyctl import pipeline, tools
+from proxyctl import autoupdate, pipeline, tools
 from proxyctl.guard import apply as gapply
 from proxyctl.guard import setup as gsetup
 from proxyctl.guard import units as gunits
@@ -77,6 +78,11 @@ def configure(ctx, old_version=None):
     k = gapply.kept(ctx.paths)
     if k is not None and gapply.boot_mode(ctx.paths) == "on":
         _step(lines, "guard boot units", lambda: gapply.install_boot_units(ctx, k))
+    if state is not None and not ctx.config_error:
+        had = plat.is_enabled(autoupdate.TIMER)
+        line = _step(lines, "automatic updates", lambda: autoupdate.sync(ctx))
+        if line and plat.is_enabled(autoupdate.TIMER) and not had:
+            lines.append(line + "; turn off: proxyctl update auto off")
     if state is not None:
         _step(lines, "completion names", lambda: pipeline.write_names(ctx, state))
     return lines
@@ -100,7 +106,7 @@ def remove(ctx):
         got = _step(lines, "guard teardown", lambda: gsetup.teardown(ctx))
         lines += [f"guard: {x}" for x in got or []]
     plat = ctx.platform
-    names = [ctx.core.service, gunits.BOOT, gunits.REFRESH_PATH]
+    names = [autoupdate.TIMER, ctx.core.service, gunits.BOOT, gunits.REFRESH_PATH]
     names += sorted(os.path.basename(p) for p in
                     glob.glob(os.path.join(ctx.paths.units, "proxyctl-source-*.path")))
     for name in names:

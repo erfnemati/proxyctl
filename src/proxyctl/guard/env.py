@@ -14,6 +14,11 @@ from proxyctl.guard.plan import Env, geosite_needed
 
 RESOLV_MARK = "# Written by proxyctl guard"
 OURS = ("127.0.0.1", "::1")
+# Users the time services run as: systemd-timesyncd, chrony (Debian's name and the usual one)
+# and ntpsec. ntpd opens its sockets as root on port 123 before it changes to its user, and the
+# firewall sees the user who opened the socket.
+NTP_USERS = ("systemd-timesync", "_chrony", "chrony", "ntpsec")
+NTP_ROOT = "ntpsec"
 
 
 def has_nm(platform):
@@ -222,7 +227,8 @@ def gather(paths, platform, policy, state=None):
             break
     else:
         env.dns_user, env.dns_uid = None, None
-    env.ntp_uid = _uid("systemd-timesync")
+    env.ntp_uids = [uid for uid in map(_uid, NTP_USERS) if uid is not None]
+    env.ntp_root = _uid(NTP_ROOT) is not None
     names = state_server_names(state)
     for path in policy["external_configs"]:
         text = read(path)

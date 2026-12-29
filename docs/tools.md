@@ -31,11 +31,13 @@ an old address or port; `tools on` again fixes it.
   files with server keys are closed to others;
 - proxy: one request to `core.probe_url` through HTTP and one through SOCKS;
 - every tool that is on: the request in the table above;
-- guard: the same checks as `guard status`, or `off`.
+- guard: the same checks as `guard check`, or `off`, and the kill-list names a route sends direct.
 
 A request that works is not enough: in managed mode the core's log (from the journal) must show
-the test host as sent to a proxy outbound. A tool that reached it without the proxy, or a route
-that sends it `direct`, is a failure. Only verdicts, test hosts and connection names are printed,
+the test host as sent to a proxy outbound. A tool that reached it without the proxy is a failure.
+When one of your routes sends the host `direct`, that is what the log must show, and the line names
+the route. If the proxy's own test host goes direct that way, `doctor` asks the core whether a
+connection answers its probes instead. Only verdicts, test hosts and connection names are printed,
 never log lines. In external mode the other app's log is not read.
 
 It also warns about a WireGuard connection that routes everything (NetworkManager or

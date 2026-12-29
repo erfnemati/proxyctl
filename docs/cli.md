@@ -274,7 +274,7 @@ proxyctl use auto
 
 ## proxyctl route
 
-Routes send what matches through one connection (by name), direct, or nowhere (block), with no fallback: if that connection is removed, the route blocks instead of leaking.
+Routes send what matches through one connection (by name), the fastest one (auto, whatever `use` says), direct, or nowhere (block). A named connection has no fallback: if it is removed, the route blocks instead of leaking.
 
 MATCH: geosite:NAME, geosite:SOURCE:NAME, geoip:CC, domain:NAME (a bare name means this), full:NAME, keyword:WORD, regexp:RE or a CIDR.
 
@@ -294,6 +294,8 @@ Examples:
 ```
 proxyctl route add geosite:openai domain:example.org --via de-1
 proxyctl route add geoip:ir geosite:ir --via direct --always
+proxyctl route add geosite:google geosite:github --via auto
+proxyctl route add 'regexp:.*' 0.0.0.0/0 ::/0 --via direct
 proxyctl route move 3 1
 proxyctl route remove 2
 ```
@@ -317,7 +319,7 @@ proxyctl route add MATCH... --via VIA [--at N] [--always]
 | Argument | Meaning |
 |---|---|
 | `MATCH` |  |
-| `--via VIA` | connection name or number, direct, or block |
+| `--via VIA` | connection name or number, auto, direct, or block |
 | `--at N` | put it at this position (default: last) |
 | `--always` | check it before pinned ports (for example a region's own sites, direct) |
 
@@ -695,22 +697,29 @@ proxyctl test de-1 3
 
 ## proxyctl update
 
-Update the core, geo files and subscriptions
+`update` alone does the core, the geo files and the subscriptions. `update self` installs proxyctl's own latest release, when it was installed from the .deb.
+
+A systemd timer updates by itself: daily, geo files and subscriptions, unless [update] in config.toml says otherwise. `update auto` shows what is on, `update auto off` turns it off and `update auto on` on again.
 
 ```
-proxyctl update [core|geo|subs|all] [--force]
+proxyctl update [core|geo|subs|self|all|auto] [on|off] [--force] [--scheduled]
 ```
 
 | Argument | Meaning |
 |---|---|
-| `core\|geo\|subs\|all` |  |
+| `core\|geo\|subs\|self\|all\|auto` | what to update (default: all, which leaves self out), or auto for the automatic updates |
+| `on\|off` | with auto: turn the automatic updates on or off |
 | `--force` | reinstall even if unchanged |
+| `--scheduled` | what the timer runs: the parts config.toml says, if the core runs |
 
 Examples:
 
 ```
 proxyctl update
 proxyctl update geo
+proxyctl update self
+proxyctl update auto
+proxyctl update auto off
 ```
 
 ## proxyctl source
@@ -1271,7 +1280,7 @@ proxyctl doctor --guard --json
 
 ## proxyctl init
 
-Write /etc/proxyctl/config.toml (kept when it is there), make the directories and, in managed mode, the core's user, and apply the presets asked for. It never turns guard or any tool on.
+Write /etc/proxyctl/config.toml (kept when it is there), make the directories and, in managed mode, the core's user, and apply the presets asked for. It sets up the timer for automatic updates (see: proxyctl update). It never turns guard or any tool on.
 
 ```
 proxyctl init [--mode managed|external] [--port N] [--preset NAME]

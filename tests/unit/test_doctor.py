@@ -3,12 +3,14 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from proxyctl import doctor
 from proxyctl.guard import env as genv
-from proxyctl.model import State
+from proxyctl.model import Route, State
 from proxyctl.platform import Paths
 from tests.unit.fakes import make_context
+from tests.unit.test_xray import state_from_links
 
 LOG = """2026/01/01 10:00:00.1 from 127.0.0.1:1 accepted tcp:pypi.org:443 [local -> c-de-1]
 2026/01/01 10:00:00.2 from 127.0.0.1:2 accepted //github.com:443 [local >> c-nl]
@@ -57,6 +59,39 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(self.proved(doctor.Proof(False, "no answer")).status, "FAIL")
         self.plat.log = None
         self.assertEqual(self.proved(doctor.Proof(True, "ok", "a.test", 1)).status, "FAIL")
+
+    def test_a_direct_route_explains_direct(self):
+        self.state = State(routes=[Route(["domain:pypi.org"], "auto"),
+                                   Route(["regexp:.*"], "direct")])
+        r = self.proved(doctor.Proof(True, "got 204", "up.test", 80))
+        self.assertEqual((r.status, r.text), ("ok", "got 204; the core sent up.test:80 direct, as "
+                                                    "route 2 says"))
+        self.assertEqual(self.proved(doctor.Proof(True, "x", "up.test", 8080)).status, "FAIL")
+        self.plat.log = LOG.replace("c-de-2", "direct")     # should have gone through auto
+        self.assertEqual(self.proved(doctor.Proof(True, "x", "pypi.org", 443)).status, "FAIL")
+
+    def test_connections_are_checked_when_the_probe_goes_direct(self):
+        self.state = state_from_links(2)
+        self.state.active = "DE-1"
+        self.state.routes = [Route(["geosite:google"], "auto"), Route(["regexp:.*"], "direct")]
+        for pick, status in (("NL-reality", "ok"), (None, "FAIL")):
+            d = doctor.Doctor(self.ctx, self.state)
+            with mock.patch.object(self.ctx.core, "auto_pick", return_value=pick):
+                d.connection("up.test")
+            self.assertEqual(d.results[0].status, status)
+            self.assertIn(pick or "no connection", d.results[0].text)
+        self.state.routes = self.state.routes[1:]           # no balancer to ask
+        d = doctor.Doctor(self.ctx, self.state)
+        d.connection("up.test")
+        self.assertEqual(d.results[0].status, "note")
+
+    def test_kill_list_names_sent_direct(self):
+        self.state = State(routes=[Route(["domain:a.test"], "block"),
+                                   Route(["regexp:.*"], "direct")])
+        d = doctor.Doctor(self.ctx, self.state)
+        d.kill_routes({"kill": ["domain:a.test", "domain:b.test", "192.0.2.0/24"]})
+        self.assertEqual([r.status for r in d.results], ["note"])
+        self.assertTrue(d.results[0].text.endswith("direct: b.test"))
 
     def test_external_has_no_log(self):
         self.ctx = make_context(self.root, config_text='mode = "external"\n')

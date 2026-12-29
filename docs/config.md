@@ -40,6 +40,21 @@ list, geo sources) is not here but in `/var/lib/proxyctl/state.json`, written on
 |---|---|---|
 | `git_hosts` | `["github.com", "gitlab.com"]` | hosts `tools on git` sends through the proxy (a host name, or an `http(s)://` URL) and `tools on ssh` covers |
 
+## `[update]`
+
+Automatic updates, see [updates.md](updates.md). After a change run `sudo proxyctl apply`, or wait
+for the next run.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | `false` turns automatic updates off |
+| `interval` | `"daily"` | `hourly`, `daily` or `weekly` |
+| `geo` | `true` | the geo files |
+| `subs` | `true` | the subscriptions |
+| `core` | `false` | the core, to its latest release |
+| `self` | `false` | proxyctl itself, when it was installed from the .deb |
+| `self_releases` | `https://api.github.com/repos/erfnemati/proxyctl/releases` | release API for proxyctl itself (GitHub format) |
+
 ## `[completion]`
 
 | Key | Default | Meaning |

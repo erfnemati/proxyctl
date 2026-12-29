@@ -13,6 +13,7 @@ MODES = ("managed", "external")
 KILL_SWITCH = ("domains", "all")
 OTHER_DNS = ("proxy", "network", "auto")
 CORE_KINDS = ("xray",)
+INTERVALS = ("hourly", "daily", "weekly")
 
 
 class BadConfig(ValueError):
@@ -105,6 +106,18 @@ class DoctorSettings:
 
 
 @dataclass
+class UpdateSettings:
+    """Automatic updates: the switch, how often, and which parts."""
+    auto: bool = True
+    interval: str = "daily"
+    geo: bool = True
+    subs: bool = True
+    core: bool = False
+    self: bool = False
+    self_releases: str = "https://api.github.com/repos/erfnemati/proxyctl/releases"
+
+
+@dataclass
 class CompletionSettings:
     names: bool = True
 
@@ -118,6 +131,7 @@ class Settings:
     dns: DnsSettings = field(default_factory=DnsSettings)
     tools: ToolSettings = field(default_factory=ToolSettings)
     doctor: DoctorSettings = field(default_factory=DoctorSettings)
+    update: UpdateSettings = field(default_factory=UpdateSettings)
     completion: CompletionSettings = field(default_factory=CompletionSettings)
 
     @property
@@ -202,7 +216,7 @@ def _url(v, name):
 
 def from_dict(d):
     """Settings from a parsed TOML document (a dict)."""
-    _no_extra(d, ("mode", "core", "proxy", "guard", "dns", "tools", "doctor",
+    _no_extra(d, ("mode", "core", "proxy", "guard", "dns", "tools", "doctor", "update",
                  "completion"), "")
     s = Settings()
     s.mode = _choice(_take(d, "mode", str, "", s.mode), MODES, "mode")
@@ -238,6 +252,16 @@ def from_dict(d):
     comp = _take(d, "completion", dict, "", {})
     _no_extra(comp, ("names",), "completion")
     s.completion.names = _take(comp, "names", bool, "completion", s.completion.names)
+
+    u = _take(d, "update", dict, "", {})
+    switches = ("auto", "geo", "subs", "core", "self")
+    _no_extra(u, (*switches, "interval", "self_releases"), "update")
+    for key in switches:
+        setattr(s.update, key, _take(u, key, bool, "update", getattr(s.update, key)))
+    s.update.interval = _choice(_take(u, "interval", str, "update", s.update.interval), INTERVALS,
+                                "update.interval")
+    s.update.self_releases = _url(_take(u, "self_releases", str, "update",
+                                        s.update.self_releases), "update.self_releases")
 
     t = _take(d, "tools", dict, "", {})
     _no_extra(t, ("git_hosts",), "tools")

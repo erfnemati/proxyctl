@@ -93,11 +93,12 @@ claude_url = "{NAME}/v1/models"
     out = px("doctor --tools --user alice")
     check("doctor's text output", "all checks passed" in out and "ok    apt" in out, out)
 
-    print("== doctor notices a tool that goes around the proxy")
+    print("== doctor: a host that a route sends direct")
     px("route add full:up.test --via direct --at 1")
-    res = doctor("--tools --user alice", rc=1)
-    check("sent direct is a failure", part(res, "git") and part(res, "git")[0]["status"] == "FAIL"
-          and "to direct" in part(res, "git")[0]["text"], str(part(res, "git")))
+    res = doctor("--tools --user alice")
+    check("sent direct by a route is fine, and says so", part(res, "git")
+          and part(res, "git")[0]["status"] == "ok"
+          and "direct, as route 1 says" in part(res, "git")[0]["text"], str(part(res, "git")))
     px("route remove 1")
 
     print("== tools off")

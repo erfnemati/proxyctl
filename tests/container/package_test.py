@@ -48,6 +48,10 @@ def core_pid():
     return pid if os.path.exists(f"/proc/{pid}") else None
 
 
+def timer():
+    return sh("systemctl is-enabled --quiet proxyctl-update.timer")[0] == 0
+
+
 def table():
     return sh("nft list table inet proxyctl")[0] == 0
 
@@ -72,6 +76,9 @@ probe_url = "{UP}/generate_204"
 probe_interval = "10s"
 speed_url = "{UP}/speed"
 releases = "{UP}/repos/XTLS/Xray-core/releases"
+
+[update]
+self_releases = "{UP}/repos/example/proxyctl/releases"
 """
     if guard:
         text += """
@@ -163,6 +170,8 @@ def main():
     check("traffic after the upgrade", via() == "198.51.100.10")
     after = json.loads(read("/var/lib/proxyctl/state.json"))
     check("state kept", after["connections"] == before_state["connections"])
+    check("the timer for automatic updates", "automatic updates: daily (geo, subs)" in out
+          and timer(), out)
     check("tools still on", "proxyctl" in (read("/etc/environment") or ""))
 
     print("== an upgrade does not start a stopped core")
@@ -172,6 +181,32 @@ def main():
     check("stopped core stays stopped", core_pid() is None)
     px("apply")
     check("apply starts it again", core_pid() is not None and via() == "198.51.100.10")
+
+    print("== proxyctl updates itself")
+    # apt that proxyctl runs needs the stand-ins as well
+    with open("/etc/apt/apt.conf.d/99test", "w") as f:
+        f.write('DPkg::Path "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";\n')
+    check("no release yet", "there is no release yet" in px("update self"))
+    up("/control/self?v=badsum")
+    out = px("update self", rc=1)
+    check("a bad checksum is refused", "checksum mismatch" in out
+          and installed_version().startswith("9.9.9 "), out)
+    up("/control/self?v=good")
+    px("update auto off")
+    pid = core_pid()
+    out = px("update self")
+    check("update self", "9.9.9 -> 9.9.10" in out and installed_version().startswith("9.9.10 "),
+          out)
+    check("the core restarted and carries traffic", core_pid() not in (None, pid)
+          and via() == "198.51.100.10")
+    check("guard stayed on", table() and json.loads(px("guard status --json"))["on"])
+    check("automatic updates stay off", not timer())
+    check("nothing newer", "9.9.10 is the latest" in px("update self"))
+    px("update auto on")
+    check("and on again", timer())
+    os.unlink("/etc/apt/apt.conf.d/99test")
+    code, out = apt(f"install --allow-downgrades {v2}")
+    check("back to the version before by hand", installed_version().startswith("9.9.9 "), out)
 
     print("== bundle")
     out = px(f"bundle create /tmp/b.tar --deb {v2} --with-connections")
@@ -192,6 +227,7 @@ def main():
     check("guard off: resolv.conf back", read("/etc/resolv.conf") == orig_resolv)
     check("guard's DNS stopped", sh("systemctl is-active --quiet proxyctl-dns")[0] != 0)
     check("core stopped", core_pid() is None)
+    check("no automatic updates", not timer())
     check("nobody goes out directly", direct("nobody"))
     check("config and state kept", os.path.exists(CONFIG)
           and os.path.exists("/var/lib/proxyctl/state.json"))

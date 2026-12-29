@@ -31,6 +31,9 @@ trial cancels that timer: then run `keep` or `rollback` yourself.
 
     sudo proxyctl migrate finish
 
+`finish` also sets up the automatic updates of geo files and subscriptions
+([updates.md](updates.md)).
+
 The old commands `netguard`, `use-proxy` and `check-proxy` keep working until `finish`, as
 small wrappers around proxyctl. Claude Code settings are left as they are; after `finish`,
 `sudo proxyctl tools on claude-code --user NAME` adds proxyctl's rules.

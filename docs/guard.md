@@ -11,7 +11,7 @@ Two modes, set by `guard.kill_switch` in [config.toml](config.md):
 |---|---|---|
 | Closed to direct connections | the addresses of the names and ranges on the kill list | everything on the internet |
 | Who may still go there directly | the proxy's user or group | the proxy's user or group |
-| Stays open for everyone | everything else | your local network, DHCP, marked WireGuard packets, `direct_allow`, and time sync for the system's time service |
+| Stays open for everyone | everything else | your local network, DHCP, marked WireGuard packets, `direct_allow`, and NTP from the time service (systemd-timesyncd, chrony or ntpsec) |
 | Use it when | a few services must never see your real address | nothing may leave without the proxy |
 
 The "proxy's user or group" is the core's own user `_proxyctl` when proxyctl runs the core,
@@ -80,6 +80,10 @@ Know these before you rely on it.
   on in `guard.forward_allow_from` if you need it.
 - **The proxy carries TCP only.** In `all` mode, things that need UDP (QUIC, many games and
   calls) do not work.
+- **Time sync goes out directly in `all` mode.** The clock has to be right before TLS, and so
+  the proxy, works. Only the users of the time services that exist may send NTP: `systemd-timesync`,
+  `_chrony` or `chrony`, and `ntpsec`. ntpsec sends from a socket root opened, so with it root may
+  also send from port 123 to port 123. Other programs' NTP is blocked.
 - **Incoming connections to this machine are never filtered.** This is not an inbound
   firewall.
 - **The network sees your proxy server's name** when it is looked up.

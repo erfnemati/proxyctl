@@ -88,8 +88,10 @@ def render(p):
                 "meta l4proto { tcp, udp } th dport 53 accept",
                 f"add rule {t} output meta skuid {p.dns_uid} ip6 daddr @dns6 "
                 "meta l4proto { tcp, udp } th dport 53 accept"]
-    if p.ntp_uid is not None:
-        out.append(f"add rule {t} output meta skuid {p.ntp_uid} udp dport 123 accept")
+    for uid in p.ntp_uids:
+        out.append(f"add rule {t} output meta skuid {uid} udp dport 123 accept")
+    if p.ntp_root:
+        out.append(f"add rule {t} output meta skuid 0 udp sport 123 udp dport 123 accept")
     if a4:
         out.append(f"add rule {t} output ip daddr {_set(a4)} accept")
     if a6:

@@ -11,8 +11,10 @@ HTTP on port 8080:
   /links.txt                     share links for the first four inbounds plus a dead one
   /sub/main, /sub/json, /sub/empty   subscription answers (base64 links, JSON configs, nothing)
   /repos/XTLS/Xray-core/releases/latest, /dl/MODE/Xray-linux-64.zip   a GitHub-style release
+  /repos/example/proxyctl/releases/latest, /dl/self/FILE   proxyctl's own release, 9.9.10
   /geo/VERSION/FILE[.sha256sum]  geo files; VERSION is v1, v2, extra, bad or current
-  /control/KEY?v=VALUE           switch release (good|new|broken|badsum), geo (v1|v2), sub (1|2)
+  /control/KEY?v=VALUE           switch release (good|new|broken|badsum), geo (v1|v2), sub (1|2),
+                                 self (none|good|badsum)
   /seen, /log                    who fetched what (JSON), and Xray's access log
   /ca.pem                        the test CA that signed the DoH server's certificate
   /apt/file, /repo.git/...       for the tools test: a download and a git repository (dumb HTTP)
@@ -48,7 +50,8 @@ UUID = "11111111-2222-3333-4444-555555555555"
 WORK = "/tmp/up"
 REAL_XRAY = "/opt/proxyctl-test/xray"
 
-CONTROL = {"release": "good", "geo": "v1", "sub": "2"}
+CONTROL = {"release": "good", "geo": "v1", "sub": "2", "self": "none"}
+SELF_DEB = "proxyctl_9.9.10_all.deb"
 SEEN = []
 LOCK = threading.Lock()
 
@@ -128,11 +131,21 @@ def build_files():
     files["dl/new/Xray-linux-64.zip"] = zipped(new)
     files["dl/broken/Xray-linux-64.zip"] = zipped(broken)
     files["dl/badsum/Xray-linux-64.zip"] = files["dl/new/Xray-linux-64.zip"]
+    out = subprocess.run([sys.executable, "/src/tools/build_deb.py", "--out", WORK, "--version",
+                          "9.9.10"], capture_output=True, text=True).stdout
+    with open(out.split()[-1], "rb") as f:
+        files["dl/self/" + SELF_DEB] = f.read()
     return files
 
 
 FILES = {}
 TAGS = {"good": "v26.11.9", "new": "v99.0.0", "broken": "v99.1.0", "badsum": "v99.2.0"}
+
+
+def self_release_json():
+    return {"tag_name": "v9.9.10", "assets": [
+        {"name": n, "browser_download_url": f"http://{HOST}:8080/dl/self/{n}"}
+        for n in (SELF_DEB, "SHA256SUMS")]}
 
 
 def release_json():
@@ -209,6 +222,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, "", "text/plain")
         elif path == "/repos/XTLS/Xray-core/releases/latest":
             self.send(200, json.dumps(release_json()), "application/json")
+        elif path == "/repos/example/proxyctl/releases/latest":
+            if CONTROL["self"] == "none":
+                self.send(404, "{}", "application/json")
+            else:
+                self.send(200, json.dumps(self_release_json()), "application/json")
+        elif path == "/dl/self/SHA256SUMS":
+            digest = sha(FILES["dl/self/" + SELF_DEB]) if CONTROL["self"] == "good" else "0" * 64
+            self.send(200, f"{digest}  ./{SELF_DEB}\n", "text/plain")
         elif path.startswith("/control/"):
             CONTROL[path[len("/control/"):]] = q.get("v", "")
             self.send(200, json.dumps(CONTROL), "application/json")

@@ -14,7 +14,7 @@ SCHEMA_VERSION = 1
 PROTOCOLS = ("vless", "vmess", "trojan", "shadowsocks", "socks", "http")
 ORIGIN_KINDS = ("link", "sub", "source", "config")
 RESERVED_NAMES = ("auto", "direct", "block")   # these mean something else after use/--via
-ROUTE_TARGETS = ("direct", "block")
+ROUTE_TARGETS = ("auto", "direct", "block")
 NAME_MAX = 40
 
 
@@ -321,7 +321,8 @@ def _via_ok(via):
 
 @dataclass
 class Route:
-    """Send what matches through one connection (by name), direct, or nowhere (block).
+    """Send what matches through one connection (by name), the fastest one (auto), direct, or
+    nowhere (block).
     `always` routes come before pinned ports (for example a region's own sites, direct)."""
     match: list
     via: str
@@ -337,7 +338,8 @@ class Route:
         _only(d, ("match", "via", "always"), where)
         via = _need(d, "via", str, where)
         if not _via_ok(via):
-            raise Invalid(f"{where}: 'via' must be a connection name, direct or block")
+            raise Invalid(f"{where}: 'via' must be a connection name, auto, direct or "
+                          "block")
         ms = _check(_need(d, "match", list, where), match.ROUTE, where)
         return cls(ms, via, bool(_need(d, "always", bool, where, False)))
 
@@ -449,6 +451,10 @@ class State:
     def active_name(self):
         """The connection `use` chose, or None for auto (also when that one is gone)."""
         return self.active if self.active in self.names() else None
+
+    def auto_routes(self):
+        """True when a route sends traffic through the fastest connection, whatever `use` says."""
+        return any(r.via == "auto" for r in self.routes)
 
     # ----- changes that keep references right -----
 

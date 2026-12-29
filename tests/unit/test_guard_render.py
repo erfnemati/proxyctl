@@ -4,7 +4,9 @@ Regenerate the golden files after an intended change with:
     UPDATE_GOLDEN=1 make test
 and read the diff before committing it."""
 import os
+import tempfile
 import unittest
+from unittest import mock
 
 from proxyctl import settings
 from proxyctl.guard import plan as gplan
@@ -58,7 +60,7 @@ def env(**kw):
     e = gplan.Env(
         network_servers=["192.0.2.1"], active_connections=["Office-VPN"],
         uids={"_proxyctl": 990}, gids={"proxyout": 1001}, dns_user="dnsmasq", dns_uid=101,
-        ntp_uid=102, bootstrap=["server.example.com", "203.0.113.7"],
+        ntp_uids=[102], bootstrap=["server.example.com", "203.0.113.7"],
         geosite={(None, "ir"): [("domain", "ir"), ("domain", "example.ir"), ("keyword", "shop")],
                  (None, "openai"): [("domain", "openai.example"),
                                     ("full", "chat.openai.example"), ("regexp", ".*")]},
@@ -100,6 +102,29 @@ class GoldenTest(unittest.TestCase):
         self.check("all", p)
         self.assertEqual(p.marks, [51821, 51822])
         self.assertEqual(p.dns_targets, ["192.0.2.1", "2001:db8::53"])
+
+    def ntp_rules(self, **kw):
+        p = gplan.build(policy(CONFIG_ALL), env(**kw))
+        return [ln.split(" output ", 1)[1] for ln in
+                render_files(p, GUARD_DIR)["ruleset.nft"].splitlines() if "dport 123" in ln]
+
+    def test_time_services(self):
+        self.assertEqual(self.ntp_rules(ntp_uids=[]), [])
+        self.assertEqual(self.ntp_rules(ntp_uids=[102, 103], ntp_root=True),
+                         ["meta skuid 102 udp dport 123 accept",
+                          "meta skuid 103 udp dport 123 accept",
+                          "meta skuid 0 udp sport 123 udp dport 123 accept"])
+
+    def test_time_service_users(self):
+        from proxyctl.guard import env as genv
+        from tests.unit.fakes import make_context
+        for users, uids, root in (({"_chrony": 5}, [5], False),
+                                  ({"systemd-timesync": 4, "ntpsec": 6}, [4, 6], True)):
+            with tempfile.TemporaryDirectory() as d, \
+                    mock.patch.object(genv, "_uid", users.get):
+                ctx = make_context(d)
+                e = genv.gather(ctx.paths, ctx.platform, policy(CONFIG_ALL))
+            self.assertEqual((e.ntp_uids, e.ntp_root), (uids, root))
 
     def forward_rules(self, config, **kw):
         p = gplan.build(policy(config), env(**kw))

@@ -20,6 +20,7 @@ class FakePlatform(Platform):
         self.programs = set()         # what which() finds
         self.log = ""                 # the core's log
         self.failed = set()
+        self.timer_units = set()      # timer units that run
 
     def is_root(self):
         return False
@@ -37,7 +38,9 @@ class FakePlatform(Platform):
 
     def service(self, action, name, no_block=False):
         self.calls.append((action, name))
-        if action in ("restart", "start"):
+        if name.endswith(".timer") and action in ("start", "restart", "stop"):
+            (self.timer_units.discard if action == "stop" else self.timer_units.add)(name)
+        elif action in ("restart", "start"):
             ok = self.starts.pop(0) if isinstance(self.starts, list) else self.starts
             self.active = ok
         elif action == "stop":
@@ -49,8 +52,11 @@ class FakePlatform(Platform):
             self.enabled_units.discard(name)
         return True
 
+    def owns_units(self):
+        return True
+
     def is_active(self, name):
-        return self.active
+        return name in self.timer_units if name.endswith(".timer") else self.active
 
     def is_enabled(self, name):
         return name in self.enabled_units

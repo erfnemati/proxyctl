@@ -97,6 +97,13 @@ def reboot():
     return out
 
 
+def ntp(user, sport=0):
+    """Can a user send a packet to a time server? The firewall's reject fails the sendto()."""
+    code = ("import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); "
+            f"s.bind(('', {sport})); s.sendto(b'x', ('198.51.100.10', 123))")
+    return sh(f'runuser -u {user} -- python3 -I -c "{code}"')[0] == 0
+
+
 def wait_for(fn, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -185,6 +192,8 @@ def main():
 
     print("== new settings: on starts a trial; revert goes back to the kept rules")
     write_config('kill_switch = "all"')
+    for user in ("_chrony", "ntpsec"):
+        sh(f"useradd --system {user}")
     out = px("guard on")
     check("on with new settings is a trial", "this is a trial" in out, out)
     check("all: nobody is rejected", not direct("nobody"))
@@ -192,6 +201,10 @@ def main():
     check("all: the core's user passes", direct("_proxyctl"))
     check("all: the guest is held too (its interface is not docker* or br-*)", not guest_out())
     check("all: through the proxy works", via() == "198.51.100.10")
+    check("all: chrony and ntpsec may send NTP", ntp("_chrony") and ntp("ntpsec")
+          and ntp("root", 123))
+    check("all: nobody else may", not ntp("nobody") and not ntp("root"))
+    check("all: a time service may send only NTP", not direct("_chrony"))
     code, out = sh("runuser -u nobody -- getent hosts proxyctl-test-upstream.proxyctl-test-net")
     check("all: a network DNS rule still resolves", code == 0, out)
     out = px("dns which other.example")

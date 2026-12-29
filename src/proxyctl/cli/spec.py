@@ -20,7 +20,7 @@ COMPLETES = {
     ("conn export", "name"): ("@connection",),
     ("conn import-config", "file"): ("@file",),
     ("use", "name"): ("auto", "@connection"),
-    ("route add", "via"): ("direct", "block", "@connection"),
+    ("route add", "via"): ("auto", "direct", "block", "@connection"),
     ("pin add", "name"): ("@connection",),
     ("test", "names"): ("@connection",),
     ("dns add", "via"): ("network", "proxy"),

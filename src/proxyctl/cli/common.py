@@ -13,7 +13,7 @@ from proxyctl.guard.apply import GuardError
 from proxyctl.guard.plan import PlanError
 from proxyctl.links import LinkError
 from proxyctl.match import BadMatch
-from proxyctl.model import Invalid
+from proxyctl.model import ROUTE_TARGETS, Invalid
 from proxyctl.net import NetError
 from proxyctl.pipeline import ApplyError, Context
 from proxyctl.platform import Paths, PlatformError
@@ -253,6 +253,12 @@ def in_use(ctx, state):
     names = state.names()
     if state.active in names:
         return state.active, "chosen with proxyctl use"
+    return auto_now(ctx, state)
+
+
+def auto_now(ctx, state):
+    """(name, how) of the connection `auto` means now; name is None when unknown."""
+    names = state.names()
     if len(names) == 1:
         return names[0], "the only one"
     if not names:
@@ -268,7 +274,7 @@ def in_use(ctx, state):
 
 def route_text(state, r):
     names = set(state.names())
-    gone = r.via not in names and r.via not in ("direct", "block")
+    gone = r.via not in names and r.via not in ROUTE_TARGETS
     return (", ".join(r.match) + f" -> {r.via}" + (" (gone, so blocked)" if gone else "")
             + (" [always]" if r.always else ""))
 

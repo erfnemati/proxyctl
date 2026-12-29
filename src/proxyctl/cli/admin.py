@@ -6,7 +6,7 @@ import os
 import shlex
 import sys
 
-from proxyctl import pipeline, presets, settings, updates
+from proxyctl import autoupdate, pipeline, presets, settings, updates
 from proxyctl.cli import spec
 from proxyctl.cli.common import (
     Fail,
@@ -148,6 +148,8 @@ def cmd_init(ctx, args, out):
             out.warn(f"preset {p.name} was not applied; try again with: proxyctl preset apply "
                      f"{p.name}")
             raise
+    line = autoupdate.sync(ctx)
+    out.say(line + ("" if autoupdate.why_off(ctx) else "; turn off: proxyctl update auto off"))
     if ctx.settings.managed:
         steps = [] if ctx.core.installed() else ["proxyctl core install"]
         steps += ["proxyctl add LINK", "proxyctl tools on", "proxyctl doctor",
@@ -251,6 +253,7 @@ def cmd_config_edit(ctx, args, out):
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)
     out.say(f"saved {path}; apply it with: proxyctl apply (the core), proxyctl guard try (guard)")
+    out.info(autoupdate.sync(make_context(args, out)))
 
 
 # ---------- parser ----------
@@ -259,7 +262,8 @@ def register(sp):
     p = add_parser(sp, "init", "set up this machine: config.toml, directories, the core's user",
                    description="Write /etc/proxyctl/config.toml (kept when it is there), make "
                    "the directories and, in managed mode, the core's user, and apply the presets "
-                   "asked for. It never turns guard or any tool on.",
+                   "asked for. It sets up the timer for automatic updates (see: proxyctl "
+                   "update). It never turns guard or any tool on.",
                    examples=["proxyctl init", "proxyctl init --preset generic --preset "
                              "ai-services", "proxyctl init --mode external --port 10808"])
     p.add_argument("--mode", choices=list(settings.MODES),

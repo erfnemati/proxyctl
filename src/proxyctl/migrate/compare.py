@@ -3,10 +3,10 @@
 Each function returns (known, unknown): lists of short texts. `known` differences are on the
 list the plan allows (the table's name, the log prefix, the core's user, file paths, comments,
 one kill name per line, CIDRs written out, direct_allow also for forwarded traffic, and in
-"all" mode forwarded traffic held from every interface, not only docker* and br-*); any
-`unknown` difference stops `migrate run`. No text here holds a server address, key or
-password: the core config is compared by JSON path only, and DNS names that are proxy servers
-are counted, not named.
+"all" mode forwarded traffic held from every interface, not only docker* and br-*, and time
+requests of chrony and ntpsec let out); any `unknown` difference stops `migrate run`. No text
+here holds a server address, key or password: the core config is compared by JSON path only, and
+DNS names that are proxy servers are counted, not named.
 """
 import ipaddress
 import re
@@ -116,6 +116,11 @@ def ruleset(old_text, new_text, old_table, old_prefix, new_table, new_prefix, ui
         m = re.fullmatch(r"add rule inet T forward ip6? daddr \{ (.*) \} accept", line)
         if m and not a[line] and set(m.group(1).split(", ")) <= allow:
             known.append("firewall: guard.direct_allow also lets forwarded traffic out")
+            continue
+        if not a[line] and re.fullmatch(r"add rule inet T output meta skuid \d+ (udp sport 123 )?"
+                                        r"udp dport 123 accept", line):
+            known.append("firewall: chrony and ntpsec may set the clock directly, like "
+                         "systemd-timesyncd")
             continue
         unknown.append(("only in the new rules: " if b[line] > a[line] else
                         "only in the old rules: ") + _redact_nft(line))

@@ -106,7 +106,8 @@ class Env:
     gids: dict = field(default_factory=dict)       # group name -> gid
     dns_user: str | None = "dnsmasq"               # the user dnsmasq drops to
     dns_uid: int | None = None
-    ntp_uid: int | None = None
+    ntp_uids: list = field(default_factory=list)   # time services' users that exist
+    ntp_root: bool = False                         # one of them sends from sockets root opened
     bootstrap: list = field(default_factory=list)  # proxy servers' and WireGuard peers' names
     geosite: dict = field(default_factory=dict)    # (source, category) -> [(type, value)]
     ipv6_lo: bool = True
@@ -132,7 +133,8 @@ class GuardPlan:
     allow_gids: list = field(default_factory=list)
     dns_user: str | None = None
     dns_uid: int | None = None
-    ntp_uid: int | None = None
+    ntp_uids: list = field(default_factory=list)
+    ntp_root: bool = False
     marks: list = field(default_factory=list)
     dns_targets: list = field(default_factory=list)
     killnet: list = field(default_factory=list)
@@ -272,7 +274,8 @@ def build(policy, env):
     if not p.allow_uids and not p.allow_gids:
         notes.append("no allowed user or group exists: the kill-list addresses are closed to the "
                      "proxy too")
-    p.dns_user, p.dns_uid, p.ntp_uid = env.dns_user, env.dns_uid, env.ntp_uid
+    p.dns_user, p.dns_uid = env.dns_user, env.dns_uid
+    p.ntp_uids, p.ntp_root = list(env.ntp_uids), env.ntp_root
     wg = policy["wireguard"]
     p.marks = [wg["mark_base"] + i for i in range(1, len(wg["connections"]) + 1)]
     p.direct_allow = list(policy["direct_allow"])

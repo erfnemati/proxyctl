@@ -110,5 +110,10 @@ class StateTest(unittest.TestCase):
         self.assertEqual(Connection.from_dict(c.to_dict()), c)
 
     def test_route_via(self):
+        for via in ("auto", "direct", "block", "de-1"):
+            Route.from_dict({"match": ["geosite:x"], "via": via}, "route")
         with self.assertRaises(Invalid):
-            Route.from_dict({"match": ["geosite:x"], "via": "auto"}, "route")
+            Route.from_dict({"match": ["geosite:x"], "via": "-x"}, "route")
+        s = State(routes=[Route(["geosite:x"], "auto")])
+        self.assertTrue(s.auto_routes())
+        self.assertEqual(s.dangling_routes(), [])

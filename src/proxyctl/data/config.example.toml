@@ -13,6 +13,14 @@ no_proxy = ["localhost", "127.0.0.1", "::1", ".local"]    # the private ranges a
 [tools]
 git_hosts = ["github.com", "gitlab.com"]    # hosts git (and ssh) reach through the proxy
 
+[update]                        # automatic updates, by a systemd timer
+auto = true                     # false: none (or: proxyctl update auto off)
+interval = "daily"              # hourly | daily | weekly
+geo = true                      # geo files
+subs = true                     # subscriptions
+core = false                    # the core, to its latest release
+self = false                    # proxyctl itself, when it was installed from the .deb
+
 [completion]
 names = true                    # connection names for tab completion, readable by every user
 

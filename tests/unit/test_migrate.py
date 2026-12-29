@@ -253,6 +253,16 @@ class CompareTest(unittest.TestCase):
                                      "proxyctl-block: ", {})
         self.assertEqual(len(unknown), 1, unknown)
 
+    def test_ruleset_more_time_services_are_known(self):
+        old = "add rule inet netguard output meta skuid 102 udp dport 123 accept\n"
+        new = old.replace("netguard", "proxyctl")
+        new += (new.replace("102", "103") + "add rule inet proxyctl output meta skuid 0 udp sport "
+                "123 udp dport 123 accept\n")
+        known, unknown = compare.ruleset(old, new, "netguard", "netguard-block: ", "proxyctl",
+                                         "proxyctl-block: ", {})
+        self.assertEqual(unknown, [])
+        self.assertTrue(any("chrony" in k for k in known), known)
+
     def test_dnsmasq_by_meaning(self):
         old = ("port=53\nservers-file=/x\nserver=/a.example/b.example/127.0.0.1#5300\n"
                "nftset=/a.example/b.example/4#inet#netguard#kill4,6#inet#netguard#kill6\n"

@@ -161,6 +161,11 @@ def matcher(text):
 class Xray(Core):
     kind = "xray"
     binary_name = "xray"
+    geo_urls = {
+        "geosite": "https://raw.githubusercontent.com/XTLS/Xray-rules-dat/release/geosite/"
+                   "geosite.dat",
+        "geoip": "https://raw.githubusercontent.com/XTLS/Xray-rules-dat/release/geoip/"
+                 "geoip-lite.dat"}
 
     def version(self, binary=None):
         try:
@@ -188,6 +193,11 @@ class Xray(Core):
             except CoreError as e:
                 skipped[c.name] = str(e)
         return ok, skipped
+
+    def balances(self, state):
+        conns, _ = self.usable(state)
+        return len(conns) > 1 and (state.active not in {c.name for c in conns}
+                                   or state.auto_routes())
 
     def env(self, assets=None):
         return dict(os.environ, XRAY_LOCATION_ASSET=assets or self.paths.geo)
@@ -230,6 +240,9 @@ class Xray(Core):
         rules += self._route_rules([r for r in state.routes if not r.always], names)
         if active == "auto" and len(conns) > 1:
             rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "auto"})
+        else:
+            rules.append({"type": "field", "network": "tcp,udp", "outboundTag": first})
+        if self.balances(state):
             cfg["routing"]["balancers"] = [{"tag": "auto", "selector": ["c-"],
                                             "fallbackTag": first,
                                             "strategy": {"type": "leastPing"}}]
@@ -240,25 +253,29 @@ class Xray(Core):
             cfg["observatory"] = {"subjectSelector": ["c-"], "probeUrl": settings.core.probe_url,
                                   "probeInterval": settings.core.probe_interval,
                                   "enableConcurrency": True}
-        else:
-            rules.append({"type": "field", "network": "tcp,udp", "outboundTag": first})
         return cfg
 
     @staticmethod
     def _route_rules(routes, names):
         """One rule per route and kind (names first, then addresses), in order. A route whose
-        connection is gone blocks instead of leaking (fail closed)."""
+        connection is gone blocks instead of leaking (fail closed). `auto` is the balancer,
+        or the connection itself when there is only one."""
         out = []
         for r in routes:
-            tag = r.via if r.via in ROUTE_TARGETS else ("c-" + r.via if r.via in names
-                                                        else "block")
+            if r.via == "auto":
+                to = ({"balancerTag": "auto"} if len(names) > 1
+                      else {"outboundTag": "c-" + names[0]})
+            elif r.via in ROUTE_TARGETS:
+                to = {"outboundTag": r.via}
+            else:
+                to = {"outboundTag": "c-" + r.via if r.via in names else "block"}
             doms, ips = match.split(r.match)
             if doms:
                 out.append({"type": "field", "domain": [matcher(str(m)) for m in doms],
-                            "outboundTag": tag})
+                            **to})
             if ips:
                 out.append({"type": "field", "ip": [matcher(str(m)) for m in ips],
-                            "outboundTag": tag})
+                            **to})
         return out
 
     def geo_files_needed(self, state):

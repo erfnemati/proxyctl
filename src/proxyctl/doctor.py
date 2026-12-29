@@ -3,7 +3,8 @@
 For the core it checks that the service runs, comes back by itself and listens on this machine
 only. For the proxy and every tool that is on it makes one real request the way that program
 would; the proof is the core's own log, where the test host must show as sent to a proxy
-outbound. In external mode that log belongs to another app, so a working request is all there is.
+outbound, or direct when one of the routes says so. In external mode that log belongs to another
+app, so a working request is all there is.
 
 Only verdicts, test hosts and connection names are printed: the log can name proxy servers.
 Everything that runs or connects goes through the platform, so tests can fake it.
@@ -15,11 +16,12 @@ import sys
 import time
 from dataclasses import dataclass
 
-from proxyctl import tools
+from proxyctl import match, tools
 from proxyctl.guard import apply as gapply
 from proxyctl.guard import checks
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
+from proxyctl.routing import route_for
 from proxyctl.tools.base import (
     FETCH,
     OFF,
@@ -128,12 +130,20 @@ class Doctor:
         if tag is None:
             self.add(FAIL, part, f"{proof.text}, but the core's log has no {where} (it went "
                                  "around the proxy)")
+        elif tag == "direct" and self.direct_route(proof.host):
+            self.add(OK, part, f"{proof.text}; the core sent {where} direct, as route "
+                               f"{self.direct_route(proof.host)} says")
         elif tag in ("direct", "block"):
             self.add(FAIL, part, f"{proof.text}, but the core sent {where} to {tag} (a route "
                                  "says so?)")
         else:
             self.add(OK, part, f"{proof.text}; the core sent {where} through "
                                f"{tag.removeprefix('c-')}")
+
+    def direct_route(self, host):
+        """The number of the route that sends a host direct, or None."""
+        found = route_for(self.state, host, self.ctx.paths.geo)
+        return found[0] if found and found[1].via == "direct" else None
 
     # ----- the core -----
 
@@ -220,6 +230,27 @@ class Doctor:
             what = f"a request through the {part.upper()} proxy"
             ok = status.startswith(("2", "3"))
             self.proved(part, Proof(ok, f"{what} got {status}", host, port), since)
+        if s.managed and self.direct_route(host):
+            self.connection(host)
+
+    def connection(self, host):
+        """The requests above went direct, so they say nothing about the connections. With the
+        balancer the core probes them itself; ask it."""
+        ctx = self.ctx
+        why = f"route {self.direct_route(host)} sends {host} direct"
+        if not ctx.core.balances(self.state):
+            return self.add(NOTE, "connection", f"{why}, so no connection was tried here "
+                                                "(try them with: proxyctl test)")
+        deadline = time.monotonic() + min(ctx.wait_seconds, 5)
+        while True:
+            pick = ctx.core.auto_pick(ctx.settings)
+            if pick or time.monotonic() >= deadline:
+                break
+            time.sleep(0.5)
+        self.results.append(_ok("connection", pick is not None,
+                                f"{pick} answers the core's own probes ({why})",
+                                "no connection answers the core's own probes (try them with: "
+                                "proxyctl test)"))
 
     # ----- tools -----
 
@@ -256,9 +287,20 @@ class Doctor:
             p = gplan.build(policy, genv.gather(ctx.paths, ctx.platform, policy, self.state))
         except gplan.PlanError as e:
             return self.add(FAIL, "guard", str(e))
+        if ctx.settings.managed:
+            self.kill_routes(policy)
         words = {None: NOTE, True: OK, False: FAIL}
         for ok, text in checks.run(ctx, policy, p):
             self.add(words[ok], "guard", text)
+
+    def kill_routes(self, policy):
+        """Guard lets the core out, so a direct route takes a kill-list name out directly."""
+        names = [m.value for m in map(match.parse, policy["kill"])
+                 if m.kind in (match.DOMAIN, match.FULL) and self.direct_route(m.value)]
+        if names:
+            more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+            self.add(NOTE, "guard", "on the kill list, but a route sends them direct: "
+                                    + ", ".join(names[:3]) + more)
 
 
 def run(ctx, state, tools_only=False, guard_only=False, users=()):

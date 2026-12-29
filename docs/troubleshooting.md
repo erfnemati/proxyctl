@@ -49,6 +49,11 @@ The download goes through proxyctl's proxy when it runs. Before that, use anothe
 
 A geo file from a URL is installed only when a SHA-256 is published for it.
 
+## The core restarts once a day
+
+New geo files or a changed subscription need a restart of the core, which ends open connections.
+`sudo proxyctl update auto off` stops the automatic updates; see [updates.md](updates.md).
+
 ## A program ignores the proxy
 
 - Shell settings apply to new sessions. Log out and in again.

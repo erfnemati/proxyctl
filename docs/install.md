@@ -93,6 +93,10 @@ bundle. Once the proxy works, point apt at it and install them:
 The core restarts only if it was running. The kill switch is reloaded only if it is on, and it
 is never turned off during an upgrade.
 
+`sudo proxyctl update self` does this from the latest release. To go back, install the older file:
+`sudo apt install --allow-downgrades ./proxyctl_<old version>_all.deb`. Geo files and
+subscriptions update by themselves once `init` ran; see [updates.md](updates.md).
+
 ## Remove
 
     sudo apt remove proxyctl     # turns tools and the kill switch off; keeps your settings

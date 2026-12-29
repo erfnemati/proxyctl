@@ -22,7 +22,7 @@ _proxyctl() {
         "conn add:--name"|"conn import-config:--tag"|"conn import-config:--name"|"add:--name"|"route add:--at"|"sub add:--name"|"sub add:--user-agent"|"test:--timeout"|"source import:--name"|"source import:--only"|"source import:--include-types"|"source add:--name"|"source add:--only"|"source add:--include-types"|"guard wrap:--user"|"guard unwrap:--user"|"tools list:--user"|"tools status:--user"|"tools on:--user"|"tools off:--user"|"doctor:--user"|"init:--port"|"migrate run:--trial")
             return ;;
         "route add:--via")
-            mapfile -t COMPREPLY < <(compgen -W "direct block $(_proxyctl_names)" -- "$cur"); return ;;
+            mapfile -t COMPREPLY < <(compgen -W "auto direct block $(_proxyctl_names)" -- "$cur"); return ;;
         "core install:--from"|"geo add:--geosite"|"geo add:--geoip"|"source import:--db"|"source add:--db"|"source sync:--db"|"guard render:--to"|"guard wrap:--exec"|"preset apply:--geosite"|"preset apply:--geoip"|"bundle create:--deb")
             mapfile -t COMPREPLY < <(compgen -f -- "$cur"); return ;;
         "dns add:--via")
@@ -76,7 +76,7 @@ _proxyctl() {
         "sub update") words="--help --root --json --quiet --verbose --no-color" ;;
         "sub remove") words="--help --root --json --quiet --verbose --no-color" ;;
         "test") words="--timeout --speed --help --root --json --quiet --verbose --no-color $(_proxyctl_names)" ;;
-        "update") words="core geo subs all --force --help --root --json --quiet --verbose --no-color" ;;
+        "update") words="core geo subs self all auto on off --force --scheduled --help --root --json --quiet --verbose --no-color" ;;
         "source") words="list import add sync remove --help --root --json --quiet --verbose --no-color" ;;
         "source list") words="--help --root --json --quiet --verbose --no-color" ;;
         "source import") words="v2rayn --db --name --only --include-types --selected --replace --help --root --json --quiet --verbose --no-color" ;;

@@ -8,7 +8,9 @@ case "$1" in
   purge)
     rm -f /etc/systemd/system/proxyctl-*.service /etc/systemd/system/proxyctl-*.path \
       /etc/systemd/system/proxyctl-*.timer \
-      /etc/systemd/system/*.wants/proxyctl-*.service /etc/systemd/system/*.wants/proxyctl-*.path
+      /etc/systemd/system/*.wants/proxyctl-*.service /etc/systemd/system/*.wants/proxyctl-*.path \
+      /etc/systemd/system/*.wants/proxyctl-*.timer \
+      /var/lib/systemd/timers/stamp-proxyctl-*.timer
     rm -f /etc/NetworkManager/conf.d/90-proxyctl.conf \
       /etc/NetworkManager/dispatcher.d/90-proxyctl /etc/dhcp/dhclient-enter-hooks.d/proxyctl
     # A migration from the old scripts that was neither finished nor rolled back still needs

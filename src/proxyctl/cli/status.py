@@ -1,9 +1,10 @@
 """status and apply."""
 import time
 
-from proxyctl import pipeline
+from proxyctl import autoupdate, pipeline
 from proxyctl.cli.common import (
     add_parser,
+    auto_now,
     change,
     fit,
     in_use,
@@ -28,6 +29,9 @@ def show_active(ctx, state, out, wait=0):
     tail = f"; last test: {test}" if test else ""
     if state.active_name():
         out.say(fit(f"active: {current} ({how}{tail})"))
+        if state.auto_routes():
+            pick, how = auto_now(ctx, state)
+            out.say(fit(f"auto routes: {pick} ({how})" if pick else f"auto routes: {how}"))
     elif current:
         out.say(fit(f"active: auto -> {current} ({how}{tail})"))
     else:
@@ -74,6 +78,7 @@ def cmd_status(ctx, args, out):
                      "running": pipeline.core_running(ctx) if ctx.settings.managed else None},
             "proxy": {"address": ctx.settings.proxy.address, "port": ctx.settings.proxy.port},
             "active": state.active, "in_use": current, "how": how,
+            "auto_routes_use": auto_now(ctx, state)[0] if state.auto_routes() else None,
             "connections": len(state.connections),
             "pins": {str(p): n for p, n in sorted(state.pins.items())},
             "routes": [r.to_dict() for r in state.routes],
@@ -84,6 +89,7 @@ def cmd_status(ctx, args, out):
 
 def cmd_apply(ctx, args, out):
     change(ctx, out, lambda state: ["applied"], force_restart=True)
+    out.info(autoupdate.sync(ctx))
 
 
 def register(sp):

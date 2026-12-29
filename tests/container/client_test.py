@@ -155,6 +155,24 @@ releases = "{UP}/repos/XTLS/Xray-core/releases"
     px("conn rename up-vless first")
     check("rename keeps the pin", carried_by(lambda: via(port=10810)) == ["in-vless"])
 
+    print("== auto routes, everything else direct")
+    px("route add full:stream.test --via auto --at 1")
+    px("route add 'regexp:.*' 0.0.0.0/0 ::/0 --via direct --at 2")
+    pick = wait_for(lambda: json.loads(px("status --json"))["auto_routes_use"], 60)
+    check("the balancer runs while a connection is chosen", pick in (
+        "first", "up-vmess", "up-trojan") and "auto routes: " + pick in px("status"), str(pick))
+    tag = {"first": "in-vless"}.get(pick, "in-" + str(pick)[3:])
+    check("the auto route uses its pick", carried_by(
+        lambda: via(url="http://stream.test:8080/ip")) == [tag], str(pick))
+    check("the rest goes direct", via() == ME and via(url="http://route.test:8080/ip") == ME)
+    results = json.loads(sh("proxyctl doctor --json")[1].split("\nproxyctl:")[0])
+    texts = {r["part"]: (r["status"], r["text"]) for r in results}
+    check("doctor: direct as the route says", all(
+        texts[p][0] == "ok" and "direct, as route 2 says" in texts[p][1]
+        for p in ("http", "socks")), str(texts))
+    check("doctor: a connection answers", texts["connection"][0] == "ok", str(texts))
+    px("route remove 1 2")
+
     print("== a core that does not start is rolled back")
     blocker = subprocess.Popen(["python3", "-m", "http.server", "10809", "--bind", "127.0.0.1"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -239,6 +257,29 @@ releases = "{UP}/repos/XTLS/Xray-core/releases"
     up("/control/release?v=good")
     out = px("update")
     check("update all", "is the latest" in out, out)
+
+    print("== automatic updates")
+    px("update auto on")
+    check("the timer is set up", sh("systemctl is-enabled --quiet proxyctl-update.timer")[0] == 0
+          and "daily (geo, subs)" in px("update auto"))
+    code, out = sh("systemd-analyze verify /etc/systemd/system/proxyctl-update.timer "
+                   "/etc/systemd/system/proxyctl-update.service")
+    # this image has no man pages, which verify complains about too
+    wrong = [ln for ln in out.splitlines() if "proxyctl-update" in ln and "Command 'man " not in ln]
+    check("systemd reads both units", not wrong, out)
+    up("/control/geo?v=v1")
+    up("/control/release?v=new")
+    out = px("update --scheduled")
+    check("a scheduled run: geo and subscriptions, not the core", "geo default geosite" in out
+          and "subscription main" in out and "26.11.9 (current)" in px("core list"), out)
+    up("/control/release?v=good")
+    sh("systemctl stop proxyctl-core")
+    check("it does not start a stopped core", "not running" in px("update --scheduled")
+          and not running())
+    px("apply")
+    px("update auto off")
+    check("the switch", sh("systemctl is-enabled --quiet proxyctl-update.timer")[0] != 0
+          and "off" in px("update --scheduled"))
     check("traffic at the end", via() == "198.51.100.10")
 
     print(f"== {len(FAILED)} failed" + (": " + ", ".join(FAILED) if FAILED else ""))

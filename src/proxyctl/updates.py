@@ -1,5 +1,6 @@
-"""Core and geo installs and updates: download through the proxy, check the SHA-256, test
-against the current config, swap, restart, and roll back if the core does not come up.
+"""Core, geo and proxyctl's own installs and updates: download through the proxy, check the
+SHA-256, test against the current config, swap, restart, and roll back if the core does not come
+up.
 
 Core versions sit side by side (see cores/base.py); `current` and `previous` are symlinks, so
 `core rollback` is one more swap. Functions here change `state` (geo sources) in memory; the
@@ -8,6 +9,7 @@ caller saves it.
 import contextlib
 import os
 import platform as py_platform
+import re
 import shutil
 import tempfile
 
@@ -16,6 +18,8 @@ from proxyctl.cores.base import CoreError
 from proxyctl.files import write_atomic
 from proxyctl.model import GeoFile, GeoSource
 from proxyctl.pipeline import ApplyError
+
+BUNDLED = "bundled with"       # how the version of a geo file from a core release starts
 
 
 def _machine():
@@ -107,7 +111,7 @@ def _seed_geo(ctx, state, staging, version):
             with open(bundled, "rb") as f:
                 data = f.read()
             write_atomic(dest, data)
-            setattr(src, kind, GeoFile(None, f"bundled with {ctx.core.kind} {version}",
+            setattr(src, kind, GeoFile(None, f"{BUNDLED} {ctx.core.kind} {version}",
                                        net.sha256(data)))
             seeded = True
     if seeded:
@@ -150,6 +154,62 @@ def rollback_core(ctx):
     return f"{core.kind}: {cur} -> {prev}"
 
 
+# ---------- proxyctl itself ----------
+
+def _version_key(text):
+    """Sorts versions; a pre-release (0.2.0~dev0) comes before its release. None when odd."""
+    m = re.match(r"\d+(?:\.\d+)+", text)
+    return (tuple(map(int, m.group(0).split("."))), m.group(0) == text) if m else None
+
+
+def _packaged_version(ctx):
+    rc, text = ctx.platform.run(["dpkg-query", "-W", "-f", "${db:Status-Status} ${Version}",
+                                 "proxyctl"])
+    status, _, version = text.strip().partition(" ")
+    return version if rc == 0 and status == "installed" else None
+
+
+def update_self(ctx, force=False):
+    """Install the latest release's .deb with apt. The caller must not hold the state's lock:
+    the package's own scripts take it to restart the core. Returns a verdict."""
+    current = _packaged_version(ctx)
+    if not current:
+        return "proxyctl: not installed from the .deb, so it does not update itself"
+    try:
+        tag, assets = net.latest_release(ctx, ctx.settings.update.self_releases)
+    except net.NetError as e:
+        if e.status == 404:
+            return "proxyctl: there is no release yet"
+        raise
+    new = tag.removeprefix("v")
+    if not re.fullmatch(r"\d+(\.\d+)+", new):
+        raise net.NetError("proxyctl: the latest release's version is not a plain number")
+    have, want = _version_key(current), _version_key(new)
+    if have and (want < have or (want == have and not force)):
+        return f"proxyctl: {current} is the latest"
+    name = f"proxyctl_{new}_all.deb"
+    if name not in assets or "SHA256SUMS" not in assets:
+        raise net.NetError(f"proxyctl: release {new} has no {name} with SHA256SUMS")
+    sums = net.fetch(ctx, assets["SHA256SUMS"]["browser_download_url"], limit=1 << 20)
+    data = net.verify(net.fetch(ctx, assets[name]["browser_download_url"], timeout=300),
+                      net.listed_sha(sums.decode("utf-8", "replace"), name), name)
+    with tempfile.TemporaryDirectory(prefix="proxyctl-update-") as d:
+        os.chmod(d, 0o755)       # apt reads the file as its own user
+        path = os.path.join(d, name)
+        write_atomic(path, data)
+        rc, text = ctx.platform.run(["dpkg-deb", "-f", path, "Package", "Version"])
+        if rc != 0 or text.split() != ["Package:", "proxyctl", "Version:", new]:
+            raise ApplyError(f"{name} is not the proxyctl {new} package, not installing it")
+        # No timeout worth the name: stopping apt half way would break the package.
+        rc, _ = ctx.platform.run(
+            ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-remove",
+             "-o", "DPkg::Lock::Timeout=300", *(["--reinstall"] if want == have else []), path],
+            timeout=3600)
+    if rc != 0 or _packaged_version(ctx) != new:
+        raise ApplyError(f"apt did not install proxyctl {new}; see: sudo apt-get check")
+    return f"proxyctl: {current} -> {new}"
+
+
 # ---------- geo ----------
 
 def _is_url(text):
@@ -170,8 +230,8 @@ def _get_geo(ctx, kind, where, old, force):
     if not sha:
         raise net.NetError(f"no checksum is published for that {kind} file; download it "
                            "yourself and give the file instead")
-    if old and old.url == where and old.sha256 == sha and not force:
-        return None, old
+    if old and old.sha256 == sha and not force:
+        return None, old if old.url == where else GeoFile(where, version or sha[:12], sha)
     data = net.verify(net.fetch(ctx, where, timeout=300), sha, f"{kind} file")
     geo.check_file(kind, data)
     return data, GeoFile(where, version or sha[:12], sha)
@@ -234,6 +294,33 @@ def install_geo(ctx, state, source, wanted, force=False, require=None):
     return [f"geo {source} {kind}: {getattr(new, kind).version}" for kind in data]
 
 
+def geo_url(ctx, source, kind, gf):
+    """Where a geo file is updated from, or None. The default files that came with the core have
+    no URL of their own: they are updated from where the core's releases take them."""
+    if gf is None:
+        return None
+    if gf.url is None and source == "default" and (gf.version or "").startswith(BUNDLED):
+        return ctx.core.geo_urls.get(kind)
+    return gf.url
+
+
+def _in_use(ctx, state, source):
+    """{kind: categories} of a source that a rule names and its files have now. A new file
+    without one of them is refused: for a DNS rule or kill entry the core would not notice."""
+    used = {k: set() for k in geo.KINDS}
+    for texts in [r.match for r in state.routes + state.dns] + [state.kill]:
+        for m in map(match.parse, texts):
+            if m.kind in geo.KINDS and (m.source or "default") == source:
+                used[m.kind].add(m.value.lower().lstrip("!").partition("@")[0])
+    out = {}
+    for kind, names in used.items():
+        if names:
+            with contextlib.suppress(geo.GeoError):
+                have = geo.categories(os.path.join(ctx.paths.geo, geo.file_name(kind, source)))
+                out[kind] = sorted(names & set(have))
+    return out
+
+
 def update_geo(ctx, state, sources=None, force=False):
     """Update geo sources that have URLs. Returns verdict lines."""
     lines = []
@@ -241,13 +328,12 @@ def update_geo(ctx, state, sources=None, force=False):
         src = state.geo.get(name)
         if src is None:
             raise geo.GeoError(f"no geo source named {name} (see: proxyctl geo list)")
-        wanted = {k: getattr(src, k).url for k in geo.KINDS
-                  if getattr(src, k) is not None and getattr(src, k).url}
-        if not wanted:
+        wanted = {k: geo_url(ctx, name, k, getattr(src, k)) for k in geo.KINDS}
+        if not any(wanted.values()):
             lines.append(f"geo {name}: no URL to update from (set one with: proxyctl geo add "
                          f"{name} --geosite URL)")
             continue
-        lines += install_geo(ctx, state, name, wanted, force)
+        lines += install_geo(ctx, state, name, wanted, force, _in_use(ctx, state, name))
     return lines
 
 

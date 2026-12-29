@@ -10,6 +10,7 @@ It can:
   connection its own local port;
 - point apt, the shell, git, ssh, Docker and other tools at the proxy, and prove with real
   requests that they use it;
+- keep geo files and subscriptions up to date with a timer, and on request the core and itself;
 - guard the machine: a kill switch (nftables) and split DNS, with DNS over HTTPS through the
   proxy.
 
@@ -74,6 +75,7 @@ machine with no internet.
 | [v2rayn.md](docs/v2rayn.md) | copying and mirroring v2rayN's profiles |
 | [tools.md](docs/tools.md) | `tools` and `doctor` |
 | [routing-and-geo.md](docs/routing-and-geo.md) | routes, presets, geo files |
+| [updates.md](docs/updates.md) | manual and automatic updates |
 | [config.md](docs/config.md) | every key of `config.toml` |
 | [cli.md](docs/cli.md) | every command and option (also `man proxyctl`) |
 | [troubleshooting.md](docs/troubleshooting.md) | when something does not work |

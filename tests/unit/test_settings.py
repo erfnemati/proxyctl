@@ -48,6 +48,7 @@ class SettingsTest(unittest.TestCase):
         here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         s = settings.load(os.path.join(here, "src/proxyctl/data/config.example.toml"))
         self.assertEqual(s.mode, "managed")
+        self.assertEqual(s.update, settings.UpdateSettings())
 
     def test_errors_name_the_key(self):
         cases = {
@@ -64,6 +65,9 @@ class SettingsTest(unittest.TestCase):
             "[guard]\ntrial_seconds = 5": "guard.trial_seconds",
             '[dns]\nnetwork_servers = ["x"]': "dns.network_servers",
             '[dns]\nresolver = [{ name = "proxy", servers = ["192.0.2.1"] }]': "dns.resolver[1]",
+            '[update]\ninterval = "2d"': "update.interval",
+            "[update]\nself = 1": "update.self",
+            '[update]\nself_releases = "x"': "update.self_releases",
             "x = = 1": "TOML",
         }
         for text, key in cases.items():
