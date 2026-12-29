@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from client_test import FAILED, UP, check, px, sh, up, via  # noqa: E402
+from client_test import FAILED, UP, XRAY, check, px, sh, up, via  # noqa: E402
 
 DIST = "/tmp/dist"
 CONFIG = "/etc/proxyctl/config.toml"
@@ -138,7 +138,7 @@ def main():
     print("== set up on the package")
     write_config()
     out = px("core install")
-    check("core install", "none -> 26.11.9" in out, out)
+    check("core install", f"none -> {XRAY}" in out, out)
     px("add -", input=up("/links.txt"))
     px("use up-vless")
     check("traffic through the core", via() == "198.51.100.10")
@@ -250,7 +250,7 @@ def main():
     check("install from the bundle's deb", code == 0, out)
     write_config(guard=False)
     out = px("bundle apply /tmp/b.tar")
-    check("bundle apply", "connections: 5 taken" in out and "26.11.9" in out, out)
+    check("bundle apply", "connections: 5 taken" in out and XRAY in out, out)
     time.sleep(1)
     check("traffic after bundle apply", via() == "198.51.100.10", px("status"))
     names = [r["name"] for r in json.loads(px("list --json"))]

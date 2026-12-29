@@ -14,6 +14,8 @@ import urllib.request
 UP = "http://198.51.100.10:8080"
 ME = "198.51.100.20"
 FAILED = []
+XRAY = subprocess.run(["/opt/proxyctl-test/xray", "version"], capture_output=True,
+                      text=True).stdout.split()[1]    # the image's Xray
 
 
 def sh(cmd, input=None, timeout=180):
@@ -94,7 +96,7 @@ releases = "{UP}/repos/XTLS/Xray-core/releases"
     print("== install")
     check("version", "proxyctl" in px("version"))
     out = px("core install")
-    check("core install from the release server", "none -> 26.11.9" in out, out)
+    check("core install from the release server", f"none -> {XRAY}" in out, out)
     check("bundled geo files taken", "bundled" in px("geo list"))
     check("core user exists", sh("id -u _proxyctl")[0] == 0)
     code, out = sh("systemd-analyze verify /etc/systemd/system/proxyctl-core.service")
@@ -240,17 +242,17 @@ releases = "{UP}/repos/XTLS/Xray-core/releases"
     print("== core updates")
     up("/control/release?v=new")
     out = px("core update")
-    check("core update", "26.11.9 -> 99.0.0" in out, out)
+    check("core update", f"{XRAY} -> 99.0.0" in out, out)
     check("traffic after update", via() == "198.51.100.10")
     out = px("core rollback")
-    check("core rollback", "99.0.0 -> 26.11.9" in out, out)
+    check("core rollback", f"99.0.0 -> {XRAY}" in out, out)
     check("traffic after rollback", via() == "198.51.100.10")
     up("/control/release?v=broken")
     out = px("core update", rc=1)
     check("core that fails to start is rolled back", "old files are back" in out
           and "runs again" in out, out)
     check("still on the old core", "(current)" in px("core list")
-          and "26.11.9 (current)" in px("core list"))
+          and f"{XRAY} (current)" in px("core list"))
     up("/control/release?v=badsum")
     out = px("core update", rc=1)
     check("bad core checksum refused", "checksum mismatch" in out, out)
@@ -271,7 +273,7 @@ releases = "{UP}/repos/XTLS/Xray-core/releases"
     up("/control/release?v=new")
     out = px("update --scheduled")
     check("a scheduled run: geo and subscriptions, not the core", "geo default geosite" in out
-          and "subscription main" in out and "26.11.9 (current)" in px("core list"), out)
+          and "subscription main" in out and f"{XRAY} (current)" in px("core list"), out)
     up("/control/release?v=good")
     sh("systemctl stop proxyctl-core")
     check("it does not start a stopped core", "not running" in px("update --scheduled")

@@ -6,8 +6,8 @@
 FROM debian:trixie-slim AS fetch
 ARG http_proxy
 ARG https_proxy
-ARG XRAY_VERSION=26.11.9
-ARG XRAY_SHA256=b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+ARG XRAY_VERSION=26.12.22
+ARG XRAY_SHA256=70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
       curl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL --retry 3 -o /Xray-linux-64.zip \

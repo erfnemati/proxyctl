@@ -9,7 +9,7 @@ import zipfile
 
 from proxyctl import cores, links, settings
 from proxyctl.cores.base import CoreError
-from proxyctl.cores.xray import matcher
+from proxyctl.cores.xray import flat, matcher
 from proxyctl.model import Connection, Endpoint, Origin, Route, State, new_name
 from proxyctl.platform import Paths
 from tests.unit.test_links import FIXTURES, fixture_links
@@ -45,6 +45,7 @@ class GoldenTest(unittest.TestCase):
         for name, spec in self.scenarios.items():
             with open(os.path.join(FIXTURES, "xray", f"legacy-{name}.json")) as f:
                 want = json.load(f)
+            want["outbounds"] = [flat(o) for o in want["outbounds"]]
             got = self.core.render(scenario_state(spec), self.settings)
             self.assertEqual(got, want, name)
 
@@ -53,6 +54,36 @@ class GoldenTest(unittest.TestCase):
         self.assertEqual(names, ["DE-1", "NL-reality", "grpc-one", "xhttp", "upgrade",
                                  "tcp-http", "Trojan", "vm-ws", "vm-kcp", "vm-grpc", "ss-new",
                                  "ss-old", "vless-12345"])
+
+
+class FlatTest(unittest.TestCase):
+    """Xray 26.12 refuses `vnext` and `servers`, so no rendered outbound may have them."""
+
+    def test_rendered_outbounds_are_flat(self):
+        cfg = cores.get("xray", Paths("/")).render(state_from_links(), settings.Settings())
+        for o in cfg["outbounds"]:
+            self.assertNotIn("vnext", o.get("settings", {}), o["tag"])
+            self.assertNotIn("servers", o.get("settings", {}), o["tag"])
+
+    def test_raw_outbounds_are_flattened(self):
+        where = {"address": "example.com", "port": 443}
+        vless = {"tag": "proxy", "protocol": "vless", "settings": {"vnext": [
+            dict(where, users=[{"id": "u", "encryption": "none"}])]}}
+        socks = {"protocol": "socks", "settings": {"servers": [dict(where)]}}
+        s = State()
+        s.connections.append(Connection("a", raw=[vless, socks], raw_core="xray"))
+        cfg = cores.get("xray", Paths("/")).render(s, settings.Settings())
+        self.assertEqual(cfg["outbounds"][0]["settings"],
+                         dict(where, id="u", encryption="none"))
+        self.assertEqual(cfg["outbounds"][1]["settings"], where)
+        self.assertEqual(s.connections[0].raw[0], vless)   # the state keeps what came in
+
+    def test_more_than_one_server_stays(self):
+        two = {"protocol": "trojan", "settings": {"servers": [
+            {"address": "a.example.com"}, {"address": "b.example.com"}]}}
+        self.assertIs(flat(two), two)
+        freedom = {"protocol": "freedom", "tag": "direct"}
+        self.assertIs(flat(freedom), freedom)
 
 
 class RenderTest(unittest.TestCase):

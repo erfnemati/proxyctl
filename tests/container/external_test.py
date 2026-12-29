@@ -58,8 +58,8 @@ doh = [{{ ip = "198.51.100.10", name = "doh.test" }}]
     cfg = {"log": {"loglevel": "warning"},
            "inbounds": [{"tag": "socks", "listen": "127.0.0.1", "port": 10808,
                          "protocol": "mixed", "settings": {"udp": False}}],
-           "outbounds": [{"tag": "proxy", "protocol": "trojan", "settings": {"servers": [
-               {"address": "up.test", "port": 10003, "password": "example-trojan"}]},
+           "outbounds": [{"tag": "proxy", "protocol": "trojan", "settings": {
+               "address": "up.test", "port": 10003, "password": "example-trojan"},
                "streamSettings": {"network": "raw", "security": "none"}},
                {"tag": "direct", "protocol": "freedom"}]}
     sh(f"runuser -u desk -- mkdir -p {os.path.dirname(V2_CONFIG)}")

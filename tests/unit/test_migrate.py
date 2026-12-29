@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from proxyctl import cores
+from proxyctl.cores.xray import flat
 from proxyctl.migrate import compare, convert, legacy
 from proxyctl.migrate import run as mrun
 from proxyctl.platform.base import Paths
@@ -161,7 +162,9 @@ class ConvertTest(Base):
         res = convert.convert(self.lg(), convert.hashes(self.lg()))
         self.assertEqual(res.problems, [])
         core = cores.get("xray", Paths("/"))
-        self.assertEqual(core.render(res.state, res.settings()), self.old_config)
+        # the old script nested the server in vnext/servers; proxyctl writes it flat
+        old = dict(self.old_config, outbounds=[flat(o) for o in self.old_config["outbounds"]])
+        self.assertEqual(core.render(res.state, res.settings()), old)
 
     def test_origins_subscriptions_raw(self):
         s = convert.convert(self.lg()).state

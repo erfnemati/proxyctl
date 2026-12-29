@@ -85,33 +85,55 @@ def stream(net, sec, p):
 
 
 def outbound(e):
-    """An Xray outbound (without tag) for an Endpoint."""
+    """An Xray outbound (without tag) for an Endpoint. The server and its user are written flat
+    in `settings`: Xray 26.12 refuses the nested `vnext` and `servers` lists."""
     p = e.params
+    server = {"address": e.address, "port": e.port}
     if e.protocol == "shadowsocks":
         if not p.get("method"):
             raise Unsupported("a shadowsocks connection has no method")
-        return {"protocol": "shadowsocks", "settings": {"servers": [
-            {"address": e.address, "port": e.port, "method": p["method"], "password": e.secret}]}}
+        return {"protocol": "shadowsocks",
+                "settings": dict(server, method=p["method"], password=e.secret)}
     if e.protocol in ("socks", "http"):
-        server = {"address": e.address, "port": e.port}
         if p.get("user"):
-            server["users"] = [{"user": p["user"], "pass": e.secret}]
-        return {"protocol": e.protocol, "settings": {"servers": [server]}}
+            server.update({"user": p["user"], "pass": e.secret})
+        return {"protocol": e.protocol, "settings": server}
     default_sec = "tls" if e.protocol == "trojan" else "none"
     if e.protocol == "vless":
-        user = {"id": e.secret, "encryption": p.get("encryption") or "none"}
+        server.update(id=e.secret, encryption=p.get("encryption") or "none")
         if p.get("flow"):
-            user["flow"] = p["flow"]
-        settings = {"vnext": [{"address": e.address, "port": e.port, "users": [user]}]}
+            server["flow"] = p["flow"]
     elif e.protocol == "vmess":
-        settings = {"vnext": [{"address": e.address, "port": e.port,
-                               "users": [{"id": e.secret, "security": p.get("scy") or "auto"}]}]}
+        server.update(id=e.secret, security=p.get("scy") or "auto")
     elif e.protocol == "trojan":
-        settings = {"servers": [{"address": e.address, "port": e.port, "password": e.secret}]}
+        server["password"] = e.secret
     else:
         raise Unsupported(f"{e.protocol} is not supported by Xray")
-    return {"protocol": e.protocol, "settings": settings,
+    return {"protocol": e.protocol, "settings": server,
             "streamSettings": stream(p.get("type"), p.get("security") or default_sec, p)}
+
+
+# Which list a protocol's settings used to nest its server in.
+NESTED = {"vless": "vnext", "vmess": "vnext", "trojan": "servers", "shadowsocks": "servers",
+          "socks": "servers", "http": "servers"}
+
+
+def flat(o):
+    """An outbound with its settings in the flat form. Outbounds kept as they came (imports,
+    migrated configs) may still nest the server. A list with more than one server or user has no
+    flat form and stays as it is."""
+    st, key = o.get("settings"), NESTED.get(o.get("protocol"))
+    servers = st.get(key) if isinstance(st, dict) and key else None
+    if not (isinstance(servers, list) and len(servers) == 1 and isinstance(servers[0], dict)):
+        return o
+    server = dict(servers[0])
+    users = server.pop("users", None) or []
+    if len(users) > 1:
+        return o
+    for user in users:
+        server.update(user)
+    rest = {k: v for k, v in st.items() if k != key}
+    return dict(o, settings=dict(rest, **server))
 
 
 def outbounds(conn):
@@ -120,7 +142,7 @@ def outbounds(conn):
         return [outbound(conn.endpoint)]
     if conn.raw_core != "xray":
         raise Unsupported(f"it was imported for {conn.raw_core}")
-    return copy.deepcopy(conn.raw)
+    return [flat(o) for o in copy.deepcopy(conn.raw)]
 
 
 def tagged(conns):

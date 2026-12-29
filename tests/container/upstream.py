@@ -49,6 +49,9 @@ SERVER = "up.test"
 UUID = "11111111-2222-3333-4444-555555555555"
 WORK = "/tmp/up"
 REAL_XRAY = "/opt/proxyctl-test/xray"
+# The image's Xray; its version is the tag of the "good" release.
+XRAY_VERSION = subprocess.run([REAL_XRAY, "version"], capture_output=True,
+                              text=True).stdout.split()[1]
 
 CONTROL = {"release": "good", "geo": "v1", "sub": "2", "self": "none"}
 SELF_DEB = "proxyctl_9.9.10_all.deb"
@@ -139,7 +142,7 @@ def build_files():
 
 
 FILES = {}
-TAGS = {"good": "v26.11.9", "new": "v99.0.0", "broken": "v99.1.0", "badsum": "v99.2.0"}
+TAGS = {"new": "v99.0.0", "broken": "v99.1.0", "badsum": "v99.2.0"}
 
 
 def self_release_json():
@@ -150,9 +153,10 @@ def self_release_json():
 
 def release_json():
     mode = CONTROL["release"]
+    tag = TAGS.get(mode, "v" + XRAY_VERSION)
     data = FILES[f"dl/{mode}/Xray-linux-64.zip"]
     digest = sha(data) if mode != "badsum" else "0" * 64
-    return {"tag_name": TAGS[mode], "assets": [
+    return {"tag_name": tag, "assets": [
         {"name": "Xray-linux-64.zip", "digest": "sha256:" + digest,
          "browser_download_url": f"http://{HOST}:8080/dl/{mode}/Xray-linux-64.zip"}]}
 

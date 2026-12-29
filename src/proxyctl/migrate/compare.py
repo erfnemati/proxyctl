@@ -4,13 +4,16 @@ Each function returns (known, unknown): lists of short texts. `known` difference
 list the plan allows (the table's name, the log prefix, the core's user, file paths, comments,
 one kill name per line, CIDRs written out, direct_allow also for forwarded traffic, and in
 "all" mode forwarded traffic held from every interface, not only docker* and br-*, and time
-requests of chrony and ntpsec let out); any `unknown` difference stops `migrate run`. No text
+requests of chrony and ntpsec let out, and outbound settings written flat instead of as
+`vnext`/`servers` lists); any `unknown` difference stops `migrate run`. No text
 here holds a server address, key or password: the core config is compared by JSON path only, and
 DNS names that are proxy servers are counted, not named.
 """
 import ipaddress
 import re
 from collections import Counter
+
+from proxyctl.cores import xray
 
 LIMIT = 12   # differences listed per file; the rest are counted
 
@@ -41,12 +44,21 @@ def _paths(a, b, here, out):
         out.append(here or "/")
 
 
+def _flat_outbounds(cfg):
+    """A core config with its outbound settings written one way: the old script nested the
+    server in `vnext` or `servers`."""
+    obs = cfg.get("outbounds") if isinstance(cfg, dict) else None
+    if not isinstance(obs, list):
+        return cfg
+    return dict(cfg, outbounds=[xray.flat(o) if isinstance(o, dict) else o for o in obs])
+
+
 def core_config(old, new):
     """The old core config.json against the new one: JSON paths that differ."""
     if old is None:
         return ["the old core config is missing; nothing to compare"], []
     out = []
-    _paths(old, new, "", out)
+    _paths(_flat_outbounds(old), _flat_outbounds(new), "", out)
     return [], _cut([f"core config: {p} differs" for p in out])
 
 

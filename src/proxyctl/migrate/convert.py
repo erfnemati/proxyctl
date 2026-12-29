@@ -30,7 +30,7 @@ from proxyctl.model import (
 
 # The old Xray manager always sent these direct; proxyctl has them as explicit routes.
 ALWAYS = (Route(["geoip:ir"], "direct", True), Route(["geosite:ir"], "direct", True))
-# Where the old manager took its geo files from (Iran's lists, as v2rayN uses).
+# Where the old manager took its geo files from.
 GEO_URLS = {"geosite": "https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/"
                        "download/geosite.dat",
             "geoip": "https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/"
@@ -116,7 +116,7 @@ def _endpoint(c):
         return None
     try:
         _remark, e = links.parse(link)
-        if xray.outbound(e) == _untagged(obs[0]):
+        if xray.outbound(e) == xray.flat(_untagged(obs[0])):
             return e
     except (links.LinkError, xray.Unsupported, Invalid, ValueError, KeyError, TypeError):
         return None
