@@ -3,7 +3,10 @@
 # script found (@PYTHON@), or with another one that is new enough when that one is gone.
 for p in "@PYTHON@" /opt/homebrew/bin/python3.[1-9][0-9] /usr/local/bin/python3.[1-9][0-9] \
     /Library/Frameworks/Python.framework/Versions/3.*/bin/python3.[1-9][0-9]; do
-    [ -x "$p" ] && "$p" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' || continue
+    if ! [ -x "$p" ] || ! "$p" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+        continue
+    fi
+    # shellcheck disable=SC2093  # the loop goes on only past a Python that cannot be used
     exec "$p" -I -c 'import sys
 sys.path.insert(0, "/usr/local/lib/proxyctl")
 sys.argv[0] = "/usr/local/bin/proxyctl"

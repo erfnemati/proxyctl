@@ -40,7 +40,8 @@ jobs:
           - os: macos-26              # Apple silicon
             asset: Xray-macos-arm64-v8a.zip
             sha256: c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d
-          - os: macos-15-intel
+          - os: macos-15-intel        # and Python from python.org instead of Homebrew's
+            python: 3.13.11
             asset: Xray-macos-64.zip
             sha256: feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da
     runs-on: ${{ matrix.os }}
@@ -54,6 +55,14 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xray.zip" \
             "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/${{ matrix.asset }}"
           echo "${{ matrix.sha256 }}  $RUNNER_TEMP/xray.zip" | shasum -a 256 -c -
+      - name: install Python from python.org
+        if: ${{ !cancelled() && matrix.python }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/python.pkg" \
+            "https://www.python.org/ftp/python/${{ matrix.python }}/python-${{ matrix.python }}-macos11.pkg"
+          pkgutil --check-signature "$RUNNER_TEMP/python.pkg" | grep -F "Python Software Foundation"
+          sudo installer -pkg "$RUNNER_TEMP/python.pkg" -target /
+          echo "E2E_PYTHON=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13" >> "$GITHUB_ENV"
       - name: end to end
         if: ${{ !cancelled() }}
-        run: sudo CI=true "$(command -v python3)" tests/macos/e2e.py "$RUNNER_TEMP/xray.zip"
+        run: sudo CI=true E2E_PYTHON="$E2E_PYTHON" "$(command -v python3)" tests/macos/e2e.py "$RUNNER_TEMP/xray.zip"

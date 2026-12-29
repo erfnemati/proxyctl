@@ -171,7 +171,7 @@ class JobTest(Base):
 
     def test_restart_loads_again(self):
         self.install()
-        self.assertTrue(self.plat.service("enable", CORE))
+        self.assertTrue(self.plat.is_enabled(CORE))       # so nobody calls enable
         for _ in range(2):
             self.assertTrue(self.plat.service("restart", CORE))
             self.assertTrue(self.plat.is_active(CORE))

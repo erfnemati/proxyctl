@@ -8,6 +8,7 @@ repository:
 
     sudo CI=true python3 tests/macos/e2e.py XRAY_ZIP
 
+E2E_PYTHON=/path/to/python3 installs with that Python instead of the one the script finds.
 XRAY_ZIP is Xray's release for this Mac; the upstream uses its binary and serves it as the
 release that proxyctl installs. The upstream runs on this machine too, on an address from a
 documentation range added to lo0. Its Xray may reach the internet, so `doctor` can use the real
@@ -151,6 +152,8 @@ def start_upstream(archive):
 
 
 def install(expect=0, **env):
+    if os.environ.get("E2E_PYTHON"):
+        env.setdefault("PYTHON", os.environ["E2E_PYTHON"])
     words = " ".join(f"{k}={v}" for k, v in env.items())
     code, out = sh(f"env {words} {ROOT}/install-macos.sh")
     check(f"install script {words}".strip() + f" -> exit {expect}", code == expect, out)
@@ -238,16 +241,18 @@ def test_routes():
     check("pinned port", carried_by(lambda: via(port=10810)) == ["in-trojan"])
     out = px("test --speed 2")
     check("latency and speed test", "4 of 5 work" in out and "MB/s" in out, out)
-    blocker = subprocess.Popen([sys.executable, "-m", "http.server", "10811", "--bind",
+    px("route remove 1 2 3")
+    # The balancer needs its API port, which nothing holds while one connection is chosen.
+    blocker = subprocess.Popen([sys.executable, "-m", "http.server", "10809", "--bind",
                                 "127.0.0.1"], stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL)
     time.sleep(2)
-    out = px("pin add 10811 up-ss", rc=1)
+    out = px("use auto", rc=1)
     check("a core that does not start is rolled back", "old one is back and the core runs again"
           in out and carried_by(lambda: via()) == ["in-vmess"], out)
     blocker.terminate()
     blocker.wait()
-    px("route remove 1 2 3")
+    time.sleep(1)
     px("use auto")
     out = px(f"sub add {UP}/sub/main --name main")
     check("subscription", "subscription main: 2 connections" in out, out)
@@ -337,7 +342,7 @@ def test_tools(files):
 
     out = px(f"tools on --user {USER}")
     check("tools on", all(re.search(rf"^{n} +on", out, re.M) for n in (
-        "system-proxy", "shell", "git", "ssh", "claude-code")) and "apt" not in out, out)
+        "system-proxy", "shell", "git", "ssh", "claude-code")) and not re.search(r"^(apt|docker) ", out, re.M), out)
     states = {r["name"]: r["state"] for r in json.loads(px(f"tools status --user {USER} --json"))}
     check("tools status", set(states.values()) == {"on"} and "docker" not in states, states)
     for flag in ("-getwebproxy", "-getsecurewebproxy", "-getsocksfirewallproxy"):
@@ -392,13 +397,14 @@ def gone():
 
 def test_upgrade_and_uninstall(before, files):
     print("== upgrade and uninstall", flush=True)
-    listing = px("list")
+    def names():
+        return [r["name"] for r in json.loads(px("list --json"))]
+    listing = names()
     old = pid()
     install()
-    check("upgrade: the core was restarted and the settings are kept",
-          pid() not in (None, old) and via() is not None
-          and [x.split()[:2] for x in px("list").splitlines()]
-          == [x.split()[:2] for x in listing.splitlines()])
+    check("upgrade: the core was restarted", pid() not in (None, old), (old, pid()))
+    check("upgrade: the connections are kept and traffic flows", names() == listing
+          and via() is not None, (listing, names(), via()))
     code, out = sh(f"{UNINSTALL} --keep-settings")
     check("uninstall --keep-settings", code == 0 and os.path.exists(
         "/var/lib/proxyctl/state.json") and not loaded("proxyctl.core")

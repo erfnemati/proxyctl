@@ -203,8 +203,6 @@ class MacPlatform(PosixPlatform):
                 return False
             if self._switched_off(job):
                 self._launchctl("enable", f"system/{job}")
-            if job == "proxyctl.core":
-                self._trim_job(True)
             return True
         if action == "disable":
             with contextlib.suppress(FileNotFoundError):
@@ -216,6 +214,8 @@ class MacPlatform(PosixPlatform):
             return True
         if action == "stop":
             return self._unload(job)
+        if job == "proxyctl.core":
+            self._trim_job(True)
         if action == "restart":
             return self._unload(job) and self._load(job)
         return self._print(job) is not None or self._load(job)
