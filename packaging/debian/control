@@ -13,7 +13,7 @@ Description: run a local proxy core and keep the machine's traffic on it
  subscriptions, routes, pinned ports, automatic selection and speed tests. Its
  guard (nftables and dnsmasq, DNS over HTTPS through the proxy) keeps chosen
  names, or all traffic, from leaving any other way, and it points apt, the
- shell, git, ssh, Docker and Claude Code at the proxy.
+ shell, git, ssh, Docker and other tools at the proxy.
  .
  The core itself is not part of the package: "proxyctl core install" fetches
  it, or takes a file with --from. Installing never turns the guard on.

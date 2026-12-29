@@ -1,14 +1,14 @@
 # proxyctl
 
 proxyctl is a command-line tool for a Linux machine whose traffic should leave through a local
-proxy. It is meant for people who live behind a filtered network, and for their servers.
+proxy, on a desktop or a server.
 
 It can:
 
 - run the Xray core on `127.0.0.1` and manage your connections and subscriptions;
 - pick the fastest connection, send chosen sites through chosen connections, and give one
   connection its own local port;
-- point apt, the shell, git, ssh, Docker and Claude Code at the proxy, and prove with real
+- point apt, the shell, git, ssh, Docker and other tools at the proxy, and prove with real
   requests that they use it;
 - guard the machine: a kill switch (nftables) and split DNS, with DNS over HTTPS through the
   proxy.
@@ -20,8 +20,8 @@ and no TUN mode: programs have to be set to use the proxy, and the proxy carries
 ## Status: 0.1.0, not yet tried on a real machine
 
 All testing so far was done in Docker containers with stand-ins for parts of the system. Real
-systemd, NetworkManager, reboots, a real v2rayN, real providers and a real filtered network
-have not been tried. Read [what was never tested](docs/install.md#what-was-never-tested)
+systemd, NetworkManager, reboots, a real v2rayN and real providers have
+not been tried. Read [what was never tested](docs/install.md#what-was-never-tested)
 before you use the kill switch. Try it first on a machine you can reach with a keyboard.
 
 ## Which setup is yours?
@@ -56,7 +56,7 @@ work but were not tried. Short version, with the package file in the current fol
     sudo apt install ./proxyctl_0.1.0_all.deb
     sudo proxyctl init
 
-Everything about getting the package, including for a machine with no open internet:
+Everything about getting the package, including for an offline machine:
 [docs/install.md](docs/install.md).
 
 ## Documentation
