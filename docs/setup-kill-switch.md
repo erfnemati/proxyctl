@@ -1,15 +1,14 @@
-# Setup C: a desktop with v2rayN, I only want the kill switch
+# Setup C: a desktop with v2rayN, only the kill switch
 
 v2rayN keeps running your proxy and keeps your profiles. proxyctl adds the kill switch and
 split DNS around it, and can point apt, git and other tools at it. proxyctl installs no core.
 
 Read the limits first:
 
-- It has not been tried with a real v2rayN or a real desktop. Keep a way back:
-  `sudo proxyctl guard off`.
+- Keep a way back: `sudo proxyctl guard off`.
 - v2rayN's TUN mode is not covered. Use v2rayN as a normal local proxy.
 - The proxy must be set in your programs. With everything closed, a program that does not use
-  the proxy has no internet at all. That is the point of a kill switch.
+  the proxy has no internet at all.
 
 Install the package first: [install.md](install.md).
 
@@ -28,7 +27,7 @@ Use `--port N` if v2rayN uses another port.
 
 ## 3. Choose how much to close
 
-**Everything except v2rayN** (the usual meaning of "kill switch"). Run
+Everything except v2rayN (the usual meaning of "kill switch"). Run
 `sudo proxyctl config edit`. The file already has a `[guard]` section. Change these three lines
 in it, with your own user name in the path:
 
@@ -54,12 +53,13 @@ folders that start v2rayN with `sg proxyctl-out`. Now:
 
 If the menu entry is not found, give the program: `--exec PATH`.
 
-**Or only a list of services.** Keep `kill_switch = "domains"` (the default) and say what to
-close. Then only those are unreachable without v2rayN, and everything else works as before. You
-do not need the group or `wrap` for this.
+Or only a list of names. Keep `kill_switch = "domains"` (the default) and say what to close.
+Then only those are unreachable without v2rayN, and everything else works as before. You do not
+need the group or `wrap` for this.
 
-    sudo proxyctl preset apply ai-services
     sudo proxyctl guard kill add domain:example.org
+
+Some [presets](routing-and-geo.md#presets) add a ready-made list.
 
 guard will note that no user is allowed out. That is fine here, unless v2rayN's server shares
 an address with a listed name.

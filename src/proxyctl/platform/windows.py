@@ -1,4 +1,4 @@
-"""Placeholder. A Windows backend would need its own service and firewall code (plan section 3);
+"""Placeholder. A Windows backend would need its own service and firewall code;
 nothing is promised."""
 from proxyctl.platform.base import Platform
 

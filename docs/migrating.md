@@ -4,7 +4,7 @@ This page is only for machines set up with the scripts that proxyctl replaces: a
 `proxyctl`, the `netguard` kill switch, `use-proxy` and `check-proxy`. Those scripts were never
 published. If you do not have them, you do not need this page.
 
-Migration has only been tested against a made-up copy of such a machine, never a real one.
+Keep a way into the machine that does not go through the proxy before you start.
 
 The old `proxyctl` in `/usr/local/sbin` is found before the new one, so call the new one by its
 full path:

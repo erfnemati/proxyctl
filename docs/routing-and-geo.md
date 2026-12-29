@@ -25,28 +25,30 @@ now.
 
 ## Presets
 
-proxyctl ships with no region or service built in. A preset is data you opt into:
+A preset is a set of rules kept as data. None is applied unless you ask for it:
 
-    sudo proxyctl init --preset iran --preset ai-services     # on a new machine
-    sudo proxyctl preset apply russia                         # later
-    proxyctl preset show china                                # what it would add
+    sudo proxyctl init --preset generic              # on a new machine
+    sudo proxyctl preset apply NAME                  # later
+    proxyctl preset show NAME                        # what it would add
 
-| Preset | Adds | Geo source (release files on GitHub) |
-|---|---|---|
-| `generic` | DNS rules: `.lan`, `.home.arpa`, `.internal` on the network's DNS | replaces `default` with `v2fly/domain-list-community` and `v2fly/geoip` |
-| `iran` | `ir` sites and addresses direct, their names on the network's DNS | `iran`: `Chocolate4U/Iran-v2ray-rules` |
-| `russia` | Russian sites and addresses direct, their names on the network's DNS | `russia`: `runetfreedom/russia-v2ray-rules-dat` |
-| `china` | mainland sites and addresses direct, their names on the network's DNS | `china`: `Loyalsoldier/v2ray-rules-dat` |
-| `ai-services` | a kill list: Anthropic, OpenAI, Google's AI, xAI, and Anthropic's address ranges | none |
+- `generic`: DNS rules that ask `.lan`, `.home.arpa` and `.internal` names on the network's
+  DNS. Replaces the `default` geo files with `v2fly/domain-list-community` and `v2fly/geoip`.
+- `iran`: the `ir` lists go direct and their names are asked on the network's DNS. Geo files
+  from `Chocolate4U/Iran-v2ray-rules`.
+- `russia`: the same for the `ru` lists, from `runetfreedom/russia-v2ray-rules-dat`. The geosite
+  file is about 90 MB.
+- `china`: the same for the `cn` lists, from `Loyalsoldier/v2ray-rules-dat`. With guard on,
+  dnsmasq gets about 100,000 names from it and uses about 30 MB of memory.
+- `ai-services`: a kill list of names and address ranges. No geo files.
 
 Direct routes are `--always` routes, so pinned ports follow them too. Applying a preset only
-adds what is not there; applying it again only refreshes the geo files when they changed. There
-is no "remove preset": use `route remove`, `dns remove`, `guard kill remove` and `geo remove`.
+adds what is not there; applying it again refreshes the geo files if they changed. There is no
+"remove preset": use `route remove`, `dns remove`, `guard kill remove` and `geo remove`.
 
-The geo files come from the preset's URL through the proxy and must match the published SHA-256.
-When that does not work yet (a new machine with no connection), download the two files some
-other way and give them: `preset apply iran --geosite FILE --geoip FILE`. Files without the
-categories the preset names are refused.
+The geo files are downloaded through the proxy and must match the published SHA-256. If the
+download does not work yet, get the two files another way and pass them:
+`preset apply NAME --geosite FILE --geoip FILE`. Files without the categories the preset names
+are refused.
 
 The presets are in `src/proxyctl/data/presets/`, one TOML file each.
 

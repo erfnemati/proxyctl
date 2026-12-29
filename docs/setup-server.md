@@ -7,9 +7,8 @@ proxyctl runs the core itself. Install the package first: [install.md](install.m
     sudo proxyctl init
     sudo proxyctl core install
 
-If the download fails because of filtering, see
-[the core](install.md#the-core-setups-a-and-b) or
-[bundles](install.md#a-machine-with-no-open-internet).
+If the download fails, see [the core](install.md#the-core-setups-a-and-b) or
+[offline machines](install.md#offline-machines).
 
 To add ready-made rules at the same time, use presets (see
 [routing-and-geo.md](routing-and-geo.md)), for example `sudo proxyctl init --preset generic`.
@@ -51,9 +50,11 @@ Log out and in again for the shell settings. See [tools.md](tools.md).
 
 ## 5. The kill switch (optional)
 
-Read [guard.md](guard.md) first. Then pick what to close. To close only some services:
+Read [guard.md](guard.md) first. Then pick what to close. To close only some names:
 
-    sudo proxyctl preset apply ai-services          # or: sudo proxyctl guard kill add domain:example.org
+    sudo proxyctl guard kill add domain:example.org
+
+Some [presets](routing-and-geo.md#presets) add a ready-made list.
 
 To close everything except the proxy, run `sudo proxyctl config edit` and change this line
 in the `[guard]` section:

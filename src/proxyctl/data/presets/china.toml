@@ -1,4 +1,4 @@
-description = "China: mainland sites and addresses go direct and are looked up on the network's DNS (a long DNS list)"
+description = "china: the cn lists go direct, and their names are asked on the network's DNS (a long DNS list)"
 
 [geo]
 source = "china"

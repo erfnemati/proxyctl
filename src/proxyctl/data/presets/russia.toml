@@ -1,4 +1,4 @@
-description = "Russia: Russian sites and addresses go direct and are looked up on the network's DNS (the geosite file is about 90 MB)"
+description = "russia: the ru lists go direct, and their names are asked on the network's DNS (the geosite file is about 90 MB)"
 
 [geo]
 source = "russia"

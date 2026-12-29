@@ -6,7 +6,7 @@ Start here:
     sudo proxyctl test
     sudo proxyctl doctor
 
-**Before you post output in public:** system logs (`journalctl`) can contain your server
+Before you post output in public: system logs (`journalctl`) can contain your server
 addresses. Of proxyctl's commands only `conn export` prints a key, but many show your
 connection names.
 
@@ -45,7 +45,7 @@ proxyctl reads `vless`, `vmess`, `trojan` and `ss` links. It does not run hyster
 The download goes through proxyctl's proxy when it runs. Before that, use another proxy
 (`sudo env https_proxy=http://127.0.0.1:10808 proxyctl core install`), a file
 (`core install --from FILE`, `preset apply NAME --geosite FILE --geoip FILE`), or a
-[bundle](install.md#a-machine-with-no-open-internet).
+[bundle](install.md#offline-machines).
 
 A geo file from a URL is installed only when a SHA-256 is published for it.
 
@@ -66,16 +66,16 @@ New geo files or a changed subscription need a restart of the core, which ends o
 
 ## Docker cannot pull images (403 or time out)
 
-Some registries refuse some countries. Run `sudo proxyctl tools on docker` so that pulls go
+The registry may refuse your address. Run `sudo proxyctl tools on docker` so that pulls go
 through the proxy.
 
-## A site refuses your exit country
+## A site refuses the proxy's address
 
-Send it through a connection in another country:
+Send it through another connection:
 
     sudo proxyctl route add domain:example.org --via de-1
 
-`auto` can move to a different country when delays change. Choose one connection with
+`auto` can move to another connection when delays change. Choose one connection with
 `sudo proxyctl use NAME`, or give a program its own port:
 
     sudo proxyctl pin add 10810 de-1

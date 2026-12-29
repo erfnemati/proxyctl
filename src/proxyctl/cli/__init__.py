@@ -38,7 +38,7 @@ def build_parser():
         "ports, and keep this machine's traffic on it.",
         epilog="examples:\n  sudo proxyctl init --preset generic\n"
         "  sudo proxyctl add 'vless://...#de-1'\n  sudo proxyctl use auto\n"
-        "  sudo proxyctl route add geosite:openai --via de-1\n\n"
+        "  sudo proxyctl route add geosite:github --via de-1\n\n"
         "Run 'proxyctl COMMAND --help' for each command's options and examples.")
     ap.add_argument("--version", action="version", version=f"proxyctl {__version__}")
     ap.add_argument("--root", metavar="DIR", default=None,

@@ -292,8 +292,8 @@ proxyctl route ACTION ...
 Examples:
 
 ```
-proxyctl route add geosite:openai domain:example.org --via de-1
-proxyctl route add geoip:ir geosite:ir --via direct --always
+proxyctl route add geosite:github domain:example.org --via de-1
+proxyctl route add domain:example.com 192.0.2.0/24 --via direct --always
 proxyctl route add geosite:google geosite:github --via auto
 proxyctl route add 'regexp:.*' 0.0.0.0/0 ::/0 --via direct
 proxyctl route move 3 1
@@ -326,7 +326,7 @@ proxyctl route add MATCH... --via VIA [--at N] [--always]
 Examples:
 
 ```
-proxyctl route add geosite:openai --via de-1 --at 1
+proxyctl route add geosite:github --via de-1 --at 1
 ```
 
 ### proxyctl route remove
@@ -530,7 +530,7 @@ Examples:
 ```
 proxyctl geo add extra --geosite https://example.com/extra.dat
 proxyctl geo update
-proxyctl geo search openai
+proxyctl geo search google
 ```
 
 ### proxyctl geo list
@@ -1052,7 +1052,7 @@ proxyctl guard kill ACTION ...
 Examples:
 
 ```
-proxyctl guard kill add geosite:openai 198.51.100.0/24
+proxyctl guard kill add domain:example.org 198.51.100.0/24
 proxyctl guard kill remove 2
 ```
 

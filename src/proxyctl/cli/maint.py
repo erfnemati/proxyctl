@@ -379,7 +379,7 @@ def register(sp):
                    "geosite:NAME and geoip:CC use; another source NAME is used as "
                    "geosite:NAME:CATEGORY. Files from URLs need a published SHA-256.",
                    examples=["proxyctl geo add extra --geosite https://example.com/extra.dat",
-                             "proxyctl geo update", "proxyctl geo search openai"])
+                             "proxyctl geo update", "proxyctl geo search google"])
     gsp = g.add_subparsers(dest="action", metavar="ACTION", required=True)
     add_parser(gsp, "list", "geo sources and their files").set_defaults(fn=cmd_geo_list)
     p = add_parser(gsp, "add", "add a geo source, or replace its files",

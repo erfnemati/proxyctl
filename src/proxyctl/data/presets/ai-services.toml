@@ -1,4 +1,4 @@
-description = "Kill list of AI services (Anthropic, OpenAI, Google's AI, xAI): with guard on, only the proxy may reach them"
+description = "A kill list of names and address ranges: with guard on, only the proxy may reach them (see: preset show ai-services)"
 
 kill = [
   "domain:anthropic.com", "domain:claude.ai", "domain:claude.com", "domain:claudeusercontent.com",

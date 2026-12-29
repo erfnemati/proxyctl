@@ -122,9 +122,10 @@ def register(sp):
                        "instead of leaking.\n\nMATCH: geosite:NAME, "
                        "geosite:SOURCE:NAME, geoip:CC, domain:NAME (a bare name means this), "
                        "full:NAME, keyword:WORD, regexp:RE or a CIDR.",
-                       examples=["proxyctl route add geosite:openai domain:example.org "
+                       examples=["proxyctl route add geosite:github domain:example.org "
                                  "--via de-1",
-                                 "proxyctl route add geoip:ir geosite:ir --via direct --always",
+                                 "proxyctl route add domain:example.com 192.0.2.0/24 --via "
+                                 "direct --always",
                                  "proxyctl route add geosite:google geosite:github --via auto",
                                  "proxyctl route add 'regexp:.*' 0.0.0.0/0 ::/0 --via direct",
                                  "proxyctl route move 3 1", "proxyctl route remove 2"])
@@ -132,7 +133,7 @@ def register(sp):
     add_parser(rsp, "list", "routes in the order they are checked").set_defaults(
         fn=cmd_route_list)
     p = add_parser(rsp, "add", "add a route", examples=[
-        "proxyctl route add geosite:openai --via de-1 --at 1"])
+        "proxyctl route add geosite:github --via de-1 --at 1"])
     p.add_argument("match", nargs="+", metavar="MATCH")
     p.add_argument("--via", required=True, help="connection name or number, auto, direct, or "
                    "block")

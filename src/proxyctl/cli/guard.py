@@ -426,7 +426,7 @@ def register(sp):
                    "the addresses handed out are closed to everyone but the proxy. MATCH: "
                    "domain:NAME (a bare name means this), full:NAME, geosite:[SOURCE:]NAME or "
                    "a CIDR. A change applies at once when guard is on.",
-                   examples=["proxyctl guard kill add geosite:openai 198.51.100.0/24",
+                   examples=["proxyctl guard kill add domain:example.org 198.51.100.0/24",
                              "proxyctl guard kill remove 2"])
     ksp = k.add_subparsers(dest="kill_action", metavar="ACTION", required=True)
     add_parser(ksp, "list", "the kill list").set_defaults(fn=cmd_kill_list)

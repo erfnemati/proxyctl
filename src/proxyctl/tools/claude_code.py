@@ -193,6 +193,6 @@ class ClaudeCode(Tool):
         if status == "401":
             return Proof(True, "the API answered 401 (no key was sent, as expected)", host, port)
         if status == "403":
-            return Proof(False, f"{host} answered 403: the proxy's exit country is probably "
+            return Proof(False, f"{host} answered 403: the proxy's exit address is probably "
                                 "blocked")
         return Proof(False, f"a request to {host} with the settings of {user} got {status}")

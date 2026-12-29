@@ -1,4 +1,4 @@
-description = "Iran: Iranian sites and addresses go direct and are looked up on the network's DNS"
+description = "iran: the ir domain and address lists go direct, and their names are asked on the network's DNS"
 
 [geo]
 source = "iran"

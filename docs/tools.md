@@ -16,8 +16,8 @@ and one tool failing does not stop the others.
 
 `claude-code` (or `claude`) is set per user: `--user NAME` (repeatable), otherwise the users it
 was turned on for, otherwise the one behind `sudo`. Its deny rules (`Read(//var/lib/proxyctl/**)`,
-`Read(//etc/proxyctl/**)` and each `guard.external_configs`) stay after `off`: they keep server
-keys away from the assistant and do no harm without a proxy. They are a settings rule, not a
+`Read(//etc/proxyctl/**)` and each `guard.external_configs`) stay after `off`: they keep Claude
+Code from reading server keys and do no harm without a proxy. They are a settings rule, not a
 sandbox.
 
 `tools status` says `on`, `off` or `stale`. Stale means the settings are proxyctl's but point at

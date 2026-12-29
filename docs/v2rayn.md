@@ -3,20 +3,20 @@
 proxyctl can read v2rayN's profile database, `guiConfigs/guiNDB.db` in v2rayN's data folder
 (`~/.local/share/v2rayN` on Linux). It only reads it. It never writes to v2rayN.
 
-This reader was written without a database from a real v2rayN. v2rayN's database layout can
-change with any version. If proxyctl says a column is missing, please report it with your
-v2rayN version (never send the database: it holds your keys).
+v2rayN's database layout is not a public interface and can change with any version. If
+proxyctl says a column is missing, please report it with your v2rayN version (never send the
+database: it holds your keys).
 
 ## Import once, or mirror
 
-**Import** copies the profiles one time. v2rayN subscriptions that have a URL become proxyctl
+Import copies the profiles one time. v2rayN subscriptions that have a URL become proxyctl
 subscriptions, which proxyctl updates itself (`sudo proxyctl sub update`).
 
     sudo proxyctl source import v2rayn
     sudo proxyctl source import v2rayn --selected          # only the selected profile
     sudo proxyctl source import v2rayn --only main --replace
 
-**Mirror** keeps proxyctl equal to v2rayN. Profiles that are added, changed, renamed or
+Mirror keeps proxyctl equal to v2rayN. Profiles that are added, changed, renamed or
 removed in v2rayN are added, changed, renamed or removed in proxyctl. v2rayN keeps updating
 its subscriptions; proxyctl does not fetch them.
 

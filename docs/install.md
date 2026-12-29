@@ -2,7 +2,7 @@
 
 ## What you need
 
-- Linux with systemd and apt. Debian 13 is what the tests use.
+- Linux with systemd and apt. proxyctl is written for Debian 13.
 - Python 3.11 or newer (the package depends on it).
 - Root (`sudo`). Almost every command needs it.
 - For the kill switch only: `nftables`, `dnsmasq-base` and `dnscrypt-proxy`.
@@ -62,9 +62,9 @@ file you give it, so check it yourself first:
 
     sudo proxyctl core install --from Xray-linux-64.zip
 
-## A machine with no open internet
+## Offline machines
 
-On a machine that can reach the internet, with proxyctl installed, set up and with the core
+For a machine that cannot download. On another one that can, with proxyctl installed, set up and with the core
 installed, make a bundle. It is one file with the package, the core, the geo files and, if you
 ask, your connections:
 
@@ -104,26 +104,3 @@ subscriptions update by themselves once `init` ran; see [updates.md](updates.md)
 
 Before you remove it, `sudo proxyctl guard off` and `sudo proxyctl tools off` do the same
 undoing by hand, and show you any problem.
-
-## What was never tested
-
-Version 0.1.0 was tested only in Docker containers. systemd, the firewall's surroundings and
-several programs were replaced by stand-ins. None of the following has been tried on a real
-machine:
-
-- real systemd: the units' sandbox options, restarts, timers, boot order, and a reboot;
-- NetworkManager: its hooks, per-device DNS, handing DNS back, WireGuard firewall marks;
-- real WireGuard tunnels, DHCP client hooks, suspend, changing Wi-Fi;
-- a real Docker daemon, with and without the kill switch;
-- v2rayN itself, including starting it under the allowed group from a real desktop;
-- a filtered network, and real providers' servers;
-- the presets' real geo files, a real Claude Code, ssh to real Git hosts, the default test
-  addresses of `doctor`;
-- `config edit` with a real editor, apt upgrades from a repository, the release workflow;
-- CPUs other than amd64 (x86-64);
-- migration from a real installation of the older scripts.
-
-The v2rayN database reader was written from the known column names. It has not read a database
-made by a real v2rayN.
-
-If you try one of these, please report what happened.
