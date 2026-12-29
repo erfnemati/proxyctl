@@ -109,16 +109,18 @@ def core_running(ctx):
     return ctx.platform.is_active(ctx.core.service)
 
 
-def rollback_note(up):
+def rollback_note(ctx, up):
     if up:
         return " and the core runs again"
-    return (", but the core is still not running; see: systemctl status "
-            + "proxyctl-core (its log can name proxy servers, so read it yourself)")
+    look = ctx.platform.how_to_look(ctx.core.service.removesuffix(".service"))
+    return (f", but the core is still not running; see: {look} (its log can name proxy servers, "
+            "so read it yourself)")
 
 
 def ensure_unit(ctx):
     """Install or update the core's unit and enable it. True when the unit changed."""
-    changed = ctx.platform.install_unit(ctx.core.service, ctx.core.unit(ctx.settings))
+    changed = ctx.platform.install_unit(ctx.core.service,
+                                        ctx.platform.core_unit(ctx.core, ctx.settings))
     if not ctx.platform.is_enabled(ctx.core.service):
         ctx.platform.service("enable", ctx.core.service)
     return changed
@@ -192,7 +194,7 @@ def apply(ctx, state, force_restart=False):
         ctx.platform.service("stop", ctx.core.service)
         up = False
     raise ApplyError("the core did not start with the new config, so the old one is back"
-                     + rollback_note(up))
+                     + rollback_note(ctx, up))
 
 
 def swap_files(ctx, files, restart=True):
@@ -224,4 +226,4 @@ def swap_files(ctx, files, restart=True):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(dest)
     raise ApplyError("the core did not start after the update, so the old files are back"
-                     + rollback_note(restart_core(ctx)))
+                     + rollback_note(ctx, restart_core(ctx)))

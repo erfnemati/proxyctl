@@ -1,4 +1,5 @@
-"""What the Debian package's maintainer scripts ask of proxyctl (`proxyctl package-hook`).
+"""What the Debian package's maintainer scripts, and the install and uninstall scripts for macOS,
+ask of proxyctl (`proxyctl package-hook`).
 
 - `configure OLD_VERSION` (postinst): upgrade state.json's schema (the old file is kept as
   state.json.v<N>), rewrite the units proxyctl generated, restart the core only if it runs and
@@ -67,8 +68,8 @@ def configure(ctx, old_version=None):
                 lines.append(f"core: {verdict}")
         else:
             # Not running (stopped on purpose, or by apt remove): only the unit's text.
-            _step(lines, "core unit", lambda: plat.install_unit(core.service,
-                                                                core.unit(ctx.settings)))
+            _step(lines, "core unit", lambda: plat.install_unit(
+                core.service, plat.core_unit(core, ctx.settings)))
     if gapply.applied(ctx.paths):
         def refresh():
             got, warnings = gapply.refresh(ctx, state)
@@ -97,22 +98,25 @@ def remove(ctx):
         got = _step(lines, f"tools {name}", off)
         if got:
             lines.append(got)
-    msg, problems = _step(lines, "guard off", lambda: gapply.turn_off(ctx)) or ("", [])
-    if msg:
-        lines.append("guard: " + msg.split(":")[0])
-    lines += [f"guard off: {p}" for p in problems]
+    if ctx.platform.has_guard:
+        msg, problems = _step(lines, "guard off", lambda: gapply.turn_off(ctx)) or ("", [])
+        if msg:
+            lines.append("guard: " + msg.split(":")[0])
+        lines += [f"guard off: {p}" for p in problems]
     if os.path.exists(gapply.Where(ctx.paths).setup):
         # NetworkManager told to leave resolv.conf alone would freeze DNS once proxyctl is gone.
         got = _step(lines, "guard teardown", lambda: gsetup.teardown(ctx))
         lines += [f"guard: {x}" for x in got or []]
     plat = ctx.platform
-    names = [autoupdate.TIMER, ctx.core.service, gunits.BOOT, gunits.REFRESH_PATH]
+    names = [autoupdate.TIMER, ctx.core.service]
+    if plat.has_guard:
+        names += [gunits.BOOT, gunits.REFRESH_PATH]
     names += sorted(os.path.basename(p) for p in
                     glob.glob(os.path.join(ctx.paths.units, "proxyctl-source-*.path")))
     for name in names:
         with contextlib.suppress(Exception):
             plat.service("stop", name)
             plat.service("disable", name)
-    lines.append("the core and proxyctl's units are stopped; config and state stay until "
-                 "apt purge")
+    lines.append("the core and proxyctl's units are stopped" + (
+        "; config and state stay until apt purge" if plat.name == "linux" else ""))
     return lines

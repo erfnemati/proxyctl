@@ -11,6 +11,7 @@ class Apt(Tool):
     name = "apt"
     summary = f"/{CONF}: apt downloads through the proxy, with three retries"
     program = "apt-get"
+    systems = ("linux",)
 
     @property
     def conf(self):

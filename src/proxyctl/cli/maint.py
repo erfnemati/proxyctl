@@ -291,6 +291,8 @@ def _scheduled_parts(ctx, out):
     if ctx.settings.managed and not pipeline.core_running(ctx):
         out.say("the core is not running, so nothing is updated")
         return []
+    if not ctx.platform.update_due(ctx.settings.update.interval):
+        return []
     return autoupdate.parts(ctx)
 
 
@@ -347,6 +349,8 @@ def cmd_update(ctx, args, out):
             step("self", lambda: out.say(updates.update_self(ctx, force=args.force)))
     if failed:
         raise Fail("not updated: " + ", ".join(failed))
+    if args.scheduled and parts:
+        ctx.platform.update_done()
 
 
 # ---------- parser ----------
@@ -437,10 +441,10 @@ def register(sp):
     p = add_parser(sp, "update", "update the core, geo files and subscriptions; automatic updates",
                    description="`update` alone does the core, the geo files and the "
                    "subscriptions. `update self` installs proxyctl's own latest release, when it "
-                   "was installed from the .deb.\n\nA systemd timer updates by itself: daily, "
-                   "geo files and subscriptions, unless [update] in config.toml says otherwise. "
-                   "`update auto` shows what is on, `update auto off` turns it off and `update "
-                   "auto on` on again.",
+                   "was installed from the .deb.\n\nA systemd timer (a launchd job "
+                   "on macOS) updates by itself: daily, geo files and subscriptions, unless "
+                   "[update] in config.toml says otherwise. `update auto` shows what is on, "
+                   "`update auto off` turns it off and `update auto on` on again.",
                    examples=["proxyctl update", "proxyctl update geo", "proxyctl update self",
                              "proxyctl update auto", "proxyctl update auto off"])
     p.add_argument("what", nargs="?", choices=["core", "geo", "subs", "self", "all", "auto"],

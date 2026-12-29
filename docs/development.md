@@ -10,7 +10,7 @@ Python 3.11 or newer, standard library only at run time, written for Debian 13. 
 - Two files, one writer each. `config.toml` is written by a person and only read by proxyctl.
   `state.json` is written only by proxyctl and holds what commands add and remove.
 - Nothing tied to a region or a service is built in. Such defaults are presets, which are data.
-- Model, parsers and renderers never touch the system. Only `platform/linux.py`, `cores/` and
+- Model, parsers and renderers never touch the system. Only `platform/`, `cores/` and
   the apply modules run commands. `Core`, `Tool` and `Platform` are the interfaces; the rest is
   plain modules and dataclasses.
 - Not in scope: a GUI, TUN mode, two-way sync with v2rayN, Windows, serving other machines.
@@ -50,8 +50,10 @@ guard rules listed there are safety rules; do not weaken them.
   lock), `checks.py` (the checks `try` ends with), `setup.py` (NetworkManager, DHCP hooks,
   WireGuard marks), `wrap.py` (desktop-entry overrides).
 - `sources/v2rayn.py`: snapshot, reader, import, sync, path unit texts.
-- `platform/`: `base.py` (`Paths`, `Platform`), `linux.py` (systemctl, systemd-run, nft,
-  useradd).
+- `platform/`: `base.py` (`Paths`, `Platform`; its defaults are Linux's), `posix.py` (shared),
+  `linux.py` (systemctl, systemd-run, nft, useradd), `macos.py` (launchctl, dscl, log files) and
+  `macos_prefs.py` (the system proxy, through SystemConfiguration).
+- `install-macos.sh` and `packaging/macos/` (the launcher, the uninstall script).
 - `migrate/`: `legacy.py` (find and read the old files; the guard config is evaluated by bash
   with the old script's own defaults block), `convert.py` (old files -> config.toml text and a
   State), `compare.py` (old and new renders by meaning), `run.py` (plan, run with a journal,
@@ -127,6 +129,16 @@ systemd cannot run in an unprivileged container, so the tests use stand-ins for 
 `Environment` and `ExecStart`), `systemd-run --on-active` (`fake_systemd_run.py`) and
 `journalctl`. Unit sandbox options, timers, boot order, NetworkManager, WireGuard and a real
 Docker daemon need a VM.
+
+### macOS
+
+`.github/workflows/macos.yml` runs the unit tests and `tests/macos/e2e.py` on a macOS runner, on
+Apple silicon and Intel. The end-to-end test installs proxyctl with the install script, runs a real
+Xray against `tests/container/upstream.py` on the same machine, and checks launchd, routes, updates,
+the system proxy and that uninstalling puts everything back. It changes the machine, so it refuses to
+run unless `CI=true`; do not run it on a Mac you use. A restart, sleep, a change of network, a VPN
+and the desktop's own notices are not covered. `tests/unit/test_macos.py` tests the same code with a
+fake launchd on any system.
 
 ## Notes by area
 
@@ -207,6 +219,25 @@ Docker daemon need a VM.
 - Extra config sections: `[tools]`, `[doctor]`, `[completion]` (all in [config.md](config.md)).
 - `guard kill` shows a preset's entries like any other; presets cannot be removed as a whole.
 - The man pages and completion scripts are committed (`docs/man/`, `packaging/completion/`).
+
+### macOS
+
+- Code outside `platform/` names units as on Linux; `macos.label()` turns `proxyctl-core.service`
+  into the launchd job `proxyctl.core`. `disable` deletes the plist, because `launchctl disable`
+  leaves an entry behind that cannot be removed.
+- launchd reads a plist only when it loads the job, so a restart is `bootout` and `bootstrap`, and
+  the update job never unloads itself (`XPC_SERVICE_NAME` tells it that it runs as the job).
+- launchd makes up for runs missed while asleep but not while off. The update job runs every hour;
+  `update_due()` compares the time of `/var/lib/proxyctl/update-last`, written after a good run.
+- `/run` does not exist: the lock and the names for completion are in `/var/run/proxyctl`.
+- The core logs to `/var/log/proxyctl/core.log`. launchd keeps it open for appending, so the job
+  `proxyctl.logs` can cut it in place. `doctor` reads it by Xray's own time stamps.
+- `networksetup` cannot restore a service that never had a proxy, so `system-proxy` changes the keys
+  through SCPreferences (ctypes). The old values are saved in `tools.json` before the change.
+- Python from python.org has no CA list of its own at first; `macos.system_certs()` uses
+  `/etc/ssl/cert.pem` then.
+- The launcher tries the Python found at install time first, then others, so that removing one
+  Python does not break the update job.
 
 ### Packaging
 

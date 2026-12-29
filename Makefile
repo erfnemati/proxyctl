@@ -18,7 +18,7 @@ test:
 
 lint:
 	@if command -v ruff >/dev/null; then ruff check src tests tools; else echo "ruff not installed, skipped"; fi
-	@if command -v shellcheck >/dev/null; then shellcheck tools/pre-commit tests/container/*.sh packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm; else echo "shellcheck not installed, skipped"; fi
+	@if command -v shellcheck >/dev/null; then shellcheck tools/pre-commit tests/container/*.sh packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm install-macos.sh packaging/macos/proxyctl packaging/macos/uninstall.sh; else echo "shellcheck not installed, skipped"; fi
 
 docs:
 	$(PYTHON) tools/gen_docs.py

@@ -84,7 +84,7 @@ def unset_proxy():
 def fetch_with(platform, env, url):
     """HTTP status (text) of a GET run with only the given environment."""
     cmd = ["env", "-i", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"]
-    cmd += [f"{k}={v}" for k, v in env.items()]
+    cmd += [f"{k}={v}" for k, v in {**platform.python_env(), **env}.items()]
     rc, out = platform.run(cmd + [sys.executable, "-I", "-c", FETCH, url], timeout=60)
     return out.strip() if rc == 0 and out.strip() else "000"
 
@@ -146,6 +146,7 @@ class Tool:
     summary = ""      # what `on` changes, for `tools list`
     program = None    # the command that must exist for the tool to count as installed
     absent = ""       # what to say when it does not
+    systems = ("linux", "macos")     # the platforms it is for
 
     def __init__(self, ctx, users=()):
         self.ctx = ctx

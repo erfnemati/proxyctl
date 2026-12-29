@@ -125,8 +125,8 @@ class Core(ABC):
         """A config for a temporary core: one local HTTP port per connection (name -> port)."""
 
     @abstractmethod
-    def release_asset(self, machine):
-        """Name of the release file for a CPU (platform.machine()), or None."""
+    def release_asset(self, machine, system="linux"):
+        """Name of the release file for a CPU (platform.machine()) and system, or None."""
 
     @abstractmethod
     def unpack(self, data, dest):

@@ -4,8 +4,13 @@ from proxyctl.cli.common import Fail, add_parser, load_state, need_root, wrap
 from proxyctl.tools.base import OFF, ON, ToolError
 
 
-def _chosen(ctx, args, default=tools.NAMES):
-    names = [tools.ALIASES.get(n, n) for n in args.tools] or list(default)
+def _column(name):
+    """A tool's name as the first column."""
+    return f"{name:<12}" if len(name) < 12 else name + " "
+
+
+def _chosen(ctx, args):
+    names = [tools.ALIASES.get(n, n) for n in args.tools] or tools.names(ctx.platform.name)
     users = args.user or []
     return [tools.get(ctx, n, users) for n in dict.fromkeys(names)]
 
@@ -33,7 +38,7 @@ def cmd_list(ctx, args, out):
         return
     for r in rows:
         state = r["state"] or "?"
-        out.say(f"{r['name']:<12}{state:<6}" + ("" if r["installed"] else "(not installed) "))
+        out.say(f"{_column(r['name'])}{state:<6}" + ("" if r["installed"] else "(not installed) "))
         out.say(wrap(r["changes"], indent="    "))
 
 
@@ -46,7 +51,7 @@ def cmd_status(ctx, args, out):
         state = r["state"] or "?"
         state = out.green(f"{state:<6}") if state == ON else f"{state:<6}"
         detail = r["detail"]
-        out.say(f"{r['name']:<12}{state}{detail}".rstrip())
+        out.say(f"{_column(r['name'])}{state}{detail}".rstrip())
 
 
 def _switch(ctx, args, out, on):
@@ -58,12 +63,12 @@ def _switch(ctx, args, out, on):
     for t in _chosen(ctx, args):
         try:
             if on and not t.installed():
-                out.say(f"{t.name:<12}skipped: {t.missing()}")
+                out.say(f"{_column(t.name)}skipped: {t.missing()}")
                 continue
             if not on and t.state()[0] == OFF and not t.record():
-                out.say(f"{t.name:<12}off")
+                out.say(f"{_column(t.name)}off")
                 continue
-            out.say(f"{t.name:<12}{t.on() if on else t.off()}")
+            out.say(f"{_column(t.name)}{t.on() if on else t.off()}")
         except (ToolError, OSError) as e:
             why = str(e) if isinstance(e, ToolError) else f"{type(e).__name__}: {e.strerror}"
             out.warn(f"{t.name}: {why}")
@@ -94,7 +99,7 @@ def cmd_doctor(ctx, args, out):
         out.json([r.to_dict() for r in results])
     else:
         for r in results:
-            head = f"{r.status:<5} {r.part:<12}"
+            head = f"{r.status:<5} {_column(r.part)}"
             text = wrap(head + r.text, subsequent=" " * len(head))
             if r.status == doctor.FAIL:
                 text = out.red(text[:5]) + text[5:]
@@ -109,8 +114,9 @@ def register(sp):
                    "proxy, or undo it",
                    description="Each tool gets its own small settings file (or block), named "
                    "after proxyctl, and `off` takes exactly that away again. Tools that are not "
-                   "installed are skipped. Claude Code is set per user (default: the one behind "
-                   "sudo).",
+                   "installed are skipped. system-proxy is the proxy in macOS's System Settings; "
+                   "apt and docker are for Linux. Claude Code is set per user (default: the one "
+                   "behind sudo).",
                    examples=["proxyctl tools on", "proxyctl tools on apt git",
                              "proxyctl tools on claude-code --user alice",
                              "proxyctl tools off"])

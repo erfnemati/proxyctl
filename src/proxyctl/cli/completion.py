@@ -199,7 +199,9 @@ def script(parser, shell):
 
 def cmd_completion(ctx, args, out):
     from proxyctl.cli import build_parser
-    print(script(build_parser(), args.shell), end="")
+    from proxyctl.platform import current
+    # The committed scripts have Linux's path; macOS keeps the names elsewhere.
+    print(script(build_parser(), args.shell).replace(NAMES_FILE, current().paths.names), end="")
 
 
 def register(sp):

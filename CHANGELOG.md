@@ -3,6 +3,12 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- macOS, for testing: the core, connections, subscriptions, routes, pins, tests and automatic
+  updates as launchd jobs, the system proxy (`tools on system-proxy`), and the shell, git and ssh
+  settings. Without the kill switch and split DNS. See `docs/setup-macos.md`.
+
 ## 0.1.0
 
 First version.

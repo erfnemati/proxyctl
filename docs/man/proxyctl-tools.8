@@ -12,7 +12,7 @@ proxyctl\-tools \- point apt, the shell, git, ssh, Docker and Claude Code at the
 .B proxyctl tools off [TOOL...] [\-\-user NAME]
 .br
 .SH DESCRIPTION
-Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. Claude Code is set per user (default: the one behind sudo).
+Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. system\-proxy is the proxy in macOS's System Settings; apt and docker are for Linux. Claude Code is set per user (default: the one behind sudo).
 .SH ACTIONS
 .TP
 \fBproxyctl tools list [TOOL...] [\-\-user NAME]\fR
@@ -20,7 +20,7 @@ The tools and what each one changes
 .RS
 .TP
 \fBTOOL\fR
-apt, shell, git, ssh, docker, claude\-code
+apt, system\-proxy, shell, git, ssh, docker, claude\-code
 .RE
 .RS
 .TP
@@ -33,7 +33,7 @@ Which tools are on
 .RS
 .TP
 \fBTOOL\fR
-apt, shell, git, ssh, docker, claude\-code
+apt, system\-proxy, shell, git, ssh, docker, claude\-code
 .RE
 .RS
 .TP
@@ -46,7 +46,7 @@ Point tools at the proxy (default: all installed)
 .RS
 .TP
 \fBTOOL\fR
-apt, shell, git, ssh, docker, claude\-code
+apt, system\-proxy, shell, git, ssh, docker, claude\-code
 .RE
 .RS
 .TP
@@ -59,7 +59,7 @@ Take the proxy settings away again (default: all)
 .RS
 .TP
 \fBTOOL\fR
-apt, shell, git, ssh, docker, claude\-code
+apt, system\-proxy, shell, git, ssh, docker, claude\-code
 .RE
 .RS
 .TP

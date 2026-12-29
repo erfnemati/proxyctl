@@ -1,4 +1,5 @@
-"""Automatic updates: the systemd timer that runs `proxyctl update --scheduled`.
+"""Automatic updates: the timer that runs `proxyctl update --scheduled` (systemd here; a launchd
+job on macOS, see platform/macos.py).
 
 What it updates and how often is in config.toml's [update]. `proxyctl update auto off` turns it
 off without touching the config: a marker file, as proxyctl never writes config.toml. `sync()`
@@ -7,7 +8,6 @@ itself call it, so an edit made by hand takes effect at the next run at the late
 """
 import contextlib
 import os
-import shlex
 
 from proxyctl.files import write_atomic
 from proxyctl.guard.apply import command
@@ -83,8 +83,9 @@ def sync(ctx):
             plat.service("stop", TIMER)
             plat.service("disable", TIMER)
         return describe(ctx)
-    plat.install_unit(SERVICE, service_unit(shlex.join(command(ctx.paths))))
-    changed = plat.install_unit(TIMER, timer_unit(ctx.settings.update.interval))
+    changed = False
+    for name, text in plat.update_units(command(ctx.paths), ctx.settings.update.interval):
+        changed = plat.install_unit(name, text)
     ok = plat.is_enabled(TIMER) or plat.service("enable", TIMER)
     if changed or not plat.is_active(TIMER):
         ok = plat.service("restart", TIMER) and ok

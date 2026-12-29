@@ -31,6 +31,10 @@ def apply_preset(ctx, out, preset, files=None):
     needs its files, and files without rules change nothing."""
     need_root(ctx)
     files = files or {}
+    if not ctx.platform.has_guard and (preset.dns or preset.kill):
+        out.say(f"preset {preset.name}: its DNS rules and kill list are left out; they need guard, "
+                "which is not available on this system")
+        preset = dataclasses.replace(preset, dns=[], kill=[])
     if preset.source:
         wanted = {"geosite": files.get("geosite") or preset.geosite,
                   "geoip": files.get("geoip") or preset.geoip}
@@ -152,11 +156,11 @@ def cmd_init(ctx, args, out):
     out.say(line + ("" if autoupdate.why_off(ctx) else "; turn off: proxyctl update auto off"))
     if ctx.settings.managed:
         steps = [] if ctx.core.installed() else ["proxyctl core install"]
-        steps += ["proxyctl add LINK", "proxyctl tools on", "proxyctl doctor",
-                  "proxyctl guard try (optional: the kill switch)"]
+        steps += ["proxyctl add LINK", "proxyctl tools on", "proxyctl doctor"]
     else:
-        steps = ["proxyctl tools on", "proxyctl doctor",
-                 "proxyctl guard try (optional: the kill switch)"]
+        steps = ["proxyctl tools on", "proxyctl doctor"]
+    if ctx.platform.has_guard:
+        steps.append("proxyctl guard try (optional: the kill switch)")
     out.say("next: " + "; ".join(steps))
 
 

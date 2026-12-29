@@ -2,7 +2,8 @@
 
 ## What you need
 
-- Linux with systemd and apt. proxyctl is written for Debian 13.
+- Linux with systemd and apt. proxyctl is written for Debian 13. For a Mac, see
+  [setup-macos.md](setup-macos.md).
 - Python 3.11 or newer (the package depends on it).
 - Root (`sudo`). Almost every command needs it.
 - For the kill switch only: `nftables`, `dnsmasq-base` and `dnscrypt-proxy`.

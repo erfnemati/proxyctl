@@ -161,11 +161,10 @@ class Doctor:
             self.add(FAIL, "core", "not installed (proxyctl core install)")
             return False
         if not plat.is_active(svc):
-            self.add(FAIL, "core", f"the service is not running (systemctl status {svc})")
+            self.add(FAIL, "core", f"the service is not running ({plat.how_to_look(svc)})")
             return False
         self.add(OK, "core", "the service is running")
-        unit = genv.read(os.path.join(ctx.paths.units, svc)) or ""
-        self.results.append(_ok("core", plat.is_enabled(svc) and "\nRestart=always\n" in unit,
+        self.results.append(_ok("core", plat.is_enabled(svc) and plat.comes_back(svc),
                                 "starts at boot and restarts by itself",
                                 "is not enabled at boot or does not restart by itself "
                                 "(proxyctl apply)"))
@@ -176,17 +175,14 @@ class Doctor:
     def listening(self):
         s = self.ctx.settings
         ports = sorted({s.proxy.port, *self.state.pins})
-        rc, out = self.ctx.platform.run(["ss", "-Hltn"])
-        if rc != 0:
-            return self.add(NOTE, "core", "ss is not available, so the listening addresses were "
-                                          "not checked")
+        rows = self.ctx.platform.listening()
+        if rows is None:
+            return self.add(NOTE, "core", f"{self.ctx.platform.listen_tool} is not available, so "
+                                          "the listening addresses were not checked")
         seen = {}
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) > 3:
-                addr, _, port = parts[3].rpartition(":")
-                if port.isdigit() and int(port) in ports:
-                    seen.setdefault(int(port), set()).add(addr.strip("[]").split("%")[0])
+        for addr, port in rows:
+            if port in ports:
+                seen.setdefault(port, set()).add(addr)
         silent = [p for p in ports if p not in seen]
         open_ = sorted({f"{a}:{p}" for p, addrs in seen.items() for a in addrs
                         if not (a.startswith("127.") or a == "::1")})
@@ -220,8 +216,9 @@ class Doctor:
         host, port = host_port(url)
         for part, cmd in (
                 ("http", ["env", "-i", "PATH=/usr/bin:/bin", f"http_proxy={proxy_url(s)}",
-                          f"https_proxy={proxy_url(s)}", sys.executable, "-I", "-c",
-                          FETCH, url]),
+                          f"https_proxy={proxy_url(s)}",
+                          *(f"{k}={v}" for k, v in plat.python_env().items()),
+                          sys.executable, "-I", "-c", FETCH, url]),
                 ("socks", [sys.executable, "-I", "-c", SOCKS, proxy_host(s), str(s.proxy.port),
                            url])):
             since = time.time()
@@ -255,7 +252,7 @@ class Doctor:
     # ----- tools -----
 
     def tools(self):
-        for name in tools.NAMES:
+        for name in tools.names(self.ctx.platform.name):
             tool = tools.get(self.ctx, name, self.users)
             try:
                 if not tool.installed():
@@ -276,6 +273,8 @@ class Doctor:
 
     def guard(self):
         ctx = self.ctx
+        if not ctx.platform.has_guard:
+            return self.add(SKIP, "guard", "not available on this system yet")
         a = gapply.applied(ctx.paths)
         if not a:
             self.add(NOT_ON, "guard", "off (try it: proxyctl guard try)")

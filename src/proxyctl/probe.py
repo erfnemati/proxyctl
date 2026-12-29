@@ -63,7 +63,7 @@ def temporary_core(ctx, conns):
     ids = None
     if ctx.platform.is_root():
         ids = ctx.platform.user_ids(ctx.settings.core.user)
-    with tempfile.TemporaryDirectory(prefix="proxyctl-test-") as d:
+    with tempfile.TemporaryDirectory(prefix="proxyctl-test-", dir=ctx.platform.temp_dir) as d:
         path = os.path.join(d, "test.json")
         with open(path, "w") as f:
             json.dump(cfg, f)

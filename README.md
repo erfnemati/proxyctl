@@ -33,6 +33,9 @@ may work.
 
 How to get the package, also for a machine without internet: [docs/install.md](docs/install.md).
 
+A first macOS version, without the kill switch, is ready for testing:
+[docs/setup-macos.md](docs/setup-macos.md).
+
 ## Locked out?
 
 If the network or DNS stops working after you turned the kill switch on:
@@ -57,6 +60,7 @@ The package installs these pages in `/usr/share/doc/proxyctl/docs/`.
 - [config.md](docs/config.md): every key of `config.toml`
 - [cli.md](docs/cli.md): every command and option (also `man proxyctl`)
 - [troubleshooting.md](docs/troubleshooting.md)
+- [setup-macos.md](docs/setup-macos.md): macOS, for testers
 - [roadmap.md](docs/roadmap.md): macOS and Windows
 - [migrating.md](docs/migrating.md): from the older private scripts
 - [design-notes.md](docs/design-notes.md): why it behaves the way it does

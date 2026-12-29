@@ -1,12 +1,12 @@
 """The Linux backend: systemd for services and timers, useradd for the core's user, nft for
 the firewall."""
 import os
-import pwd
 import shutil
 import subprocess
 
 from proxyctl.files import write_atomic
-from proxyctl.platform.base import Platform, PlatformError
+from proxyctl.platform.base import PlatformError
+from proxyctl.platform.posix import PosixPlatform
 
 
 def _quiet(cmd):
@@ -16,18 +16,8 @@ def _quiet(cmd):
         return 127
 
 
-class LinuxPlatform(Platform):
+class LinuxPlatform(PosixPlatform):
     systemctl = "systemctl"
-
-    def is_root(self):
-        return os.geteuid() == 0
-
-    def user_ids(self, name):
-        try:
-            pw = pwd.getpwnam(name)
-        except KeyError:
-            return None
-        return pw.pw_uid, pw.pw_gid
 
     def ensure_system_user(self, name):
         ids = self.user_ids(name)
@@ -68,17 +58,6 @@ class LinuxPlatform(Platform):
 
     def is_enabled(self, name):
         return _quiet([self.systemctl, "is-enabled", "--quiet", name]) == 0
-
-    # ----- commands -----
-
-    def run(self, cmd, input=None, timeout=30):
-        try:
-            r = subprocess.run(cmd, input=input, capture_output=True, text=True, timeout=timeout)
-        except FileNotFoundError:
-            return 127, ""
-        except subprocess.TimeoutExpired:
-            return 124, ""
-        return r.returncode, r.stdout
 
     # ----- firewall -----
 

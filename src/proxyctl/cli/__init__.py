@@ -72,6 +72,9 @@ def main(argv=None):
         return 0
     try:
         ctx = make_context(args, out)
+        why = ctx.platform.unavailable(args.cmd)
+        if why:
+            raise common.Fail(why)
         args.fn(ctx, args, out)
         return 0
     except (*SAFE_ERRORS, PresetError) as e:

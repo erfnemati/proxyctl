@@ -699,7 +699,7 @@ proxyctl test de-1 3
 
 `update` alone does the core, the geo files and the subscriptions. `update self` installs proxyctl's own latest release, when it was installed from the .deb.
 
-A systemd timer updates by itself: daily, geo files and subscriptions, unless [update] in config.toml says otherwise. `update auto` shows what is on, `update auto off` turns it off and `update auto on` on again.
+A systemd timer (a launchd job on macOS) updates by itself: daily, geo files and subscriptions, unless [update] in config.toml says otherwise. `update auto` shows what is on, `update auto off` turns it off and `update auto on` on again.
 
 ```
 proxyctl update [core|geo|subs|self|all|auto] [on|off] [--force] [--scheduled]
@@ -1158,7 +1158,7 @@ proxyctl dns which NAME
 
 ## proxyctl tools
 
-Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. Claude Code is set per user (default: the one behind sudo).
+Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. system-proxy is the proxy in macOS's System Settings; apt and docker are for Linux. Claude Code is set per user (default: the one behind sudo).
 
 ```
 proxyctl tools ACTION ...
@@ -1190,7 +1190,7 @@ proxyctl tools list [TOOL...] [--user NAME]
 
 | Argument | Meaning |
 |---|---|
-| `TOOL` | apt, shell, git, ssh, docker, claude-code |
+| `TOOL` | apt, system-proxy, shell, git, ssh, docker, claude-code |
 | `--user NAME` | whose Claude Code settings (repeatable) |
 
 Examples:
@@ -1209,7 +1209,7 @@ proxyctl tools status [TOOL...] [--user NAME]
 
 | Argument | Meaning |
 |---|---|
-| `TOOL` | apt, shell, git, ssh, docker, claude-code |
+| `TOOL` | apt, system-proxy, shell, git, ssh, docker, claude-code |
 | `--user NAME` | whose Claude Code settings (repeatable) |
 
 Examples:
@@ -1228,7 +1228,7 @@ proxyctl tools on [TOOL...] [--user NAME]
 
 | Argument | Meaning |
 |---|---|
-| `TOOL` | apt, shell, git, ssh, docker, claude-code |
+| `TOOL` | apt, system-proxy, shell, git, ssh, docker, claude-code |
 | `--user NAME` | whose Claude Code settings (repeatable) |
 
 Examples:
@@ -1247,7 +1247,7 @@ proxyctl tools off [TOOL...] [--user NAME]
 
 | Argument | Meaning |
 |---|---|
-| `TOOL` | apt, shell, git, ssh, docker, claude-code |
+| `TOOL` | apt, system-proxy, shell, git, ssh, docker, claude-code |
 | `--user NAME` | whose Claude Code settings (repeatable) |
 
 Examples:

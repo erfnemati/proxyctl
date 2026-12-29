@@ -21,6 +21,10 @@ HTTP on port 8080:
   /v1/models                     401, like an API asked without a key
 An sshd listens on port 22, for the ssh tool.
 
+On macOS (tests/macos/e2e.py) it runs on the machine under test itself, on an address added to
+lo0, with Xray's macOS release and without the parts only the Linux tests need: the .deb, the
+sshd and the DoH server.
+
 DoH on port 443 (TLS name doh.test, certificate from a CA made at start): /dns-query answers A
 queries for ai.test and its subdomains with this host's address; every query is logged in
 /seen as ["client", "doh NAME"], so a test can tell that DoH went through the proxy.
@@ -30,6 +34,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import ssl
 import struct
@@ -40,8 +45,10 @@ import urllib.parse
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, "/src/src")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "src"))
 from proxyctl import geo  # noqa: E402
+from proxyctl.cores.xray import Xray  # noqa: E402
 
 HOST = "198.51.100.10"
 # Links name the server by a host name: Xray refuses plain trojan to a public address.
@@ -53,6 +60,8 @@ REAL_XRAY = "/opt/proxyctl-test/xray"
 XRAY_VERSION = subprocess.run([REAL_XRAY, "version"], capture_output=True,
                               text=True).stdout.split()[1]
 
+MACOS = sys.platform == "darwin"
+ASSET = Xray(None).release_asset(platform.machine(), "macos") if MACOS else "Xray-linux-64.zip"
 CONTROL = {"release": "good", "geo": "v1", "sub": "2", "self": "none"}
 SELF_DEB = "proxyctl_9.9.10_all.deb"
 SEEN = []
@@ -130,10 +139,12 @@ def build_files():
            f'exec {REAL_XRAY} "$@"\n').encode()
     broken = (f'#!/bin/sh\n[ "$1" = version ] && {{ echo "Xray 99.1.0 (test wrapper)"; exit 0; }}\n'
               f'[ "$1" = run ] && [ "$2" != -test ] && exit 1\nexec {REAL_XRAY} "$@"\n').encode()
-    files["dl/good/Xray-linux-64.zip"] = zipped(real, with_geo=True)
-    files["dl/new/Xray-linux-64.zip"] = zipped(new)
-    files["dl/broken/Xray-linux-64.zip"] = zipped(broken)
-    files["dl/badsum/Xray-linux-64.zip"] = files["dl/new/Xray-linux-64.zip"]
+    files[f"dl/good/{ASSET}"] = zipped(real, with_geo=True)
+    files[f"dl/new/{ASSET}"] = zipped(new)
+    files[f"dl/broken/{ASSET}"] = zipped(broken)
+    files[f"dl/badsum/{ASSET}"] = files[f"dl/new/{ASSET}"]
+    if MACOS:
+        return files
     out = subprocess.run([sys.executable, "/src/tools/build_deb.py", "--out", WORK, "--version",
                           "9.9.10"], capture_output=True, text=True).stdout
     with open(out.split()[-1], "rb") as f:
@@ -154,11 +165,11 @@ def self_release_json():
 def release_json():
     mode = CONTROL["release"]
     tag = TAGS.get(mode, "v" + XRAY_VERSION)
-    data = FILES[f"dl/{mode}/Xray-linux-64.zip"]
+    data = FILES[f"dl/{mode}/{ASSET}"]
     digest = sha(data) if mode != "badsum" else "0" * 64
     return {"tag_name": tag, "assets": [
-        {"name": "Xray-linux-64.zip", "digest": "sha256:" + digest,
-         "browser_download_url": f"http://{HOST}:8080/dl/{mode}/Xray-linux-64.zip"}]}
+        {"name": ASSET, "digest": "sha256:" + digest,
+         "browser_download_url": f"http://{HOST}:8080/dl/{mode}/{ASSET}"}]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -384,7 +395,8 @@ def main():
     FILES.update(build_files())
     FILES["apt/file"] = b"a file for apt\n"
     make_repo()
-    start_sshd()
+    if not MACOS:
+        start_sshd()
     path = os.path.join(WORK, "server.json")
     with open(path, "w") as f:
         json.dump(xray_config(), f)
@@ -392,9 +404,10 @@ def main():
                             stdout=open(os.path.join(WORK, "xray.out"), "w"),
                             stderr=subprocess.STDOUT)
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
-    doh = ThreadingHTTPServer(("0.0.0.0", 443), DohHandler)
-    doh.socket = make_certs().wrap_socket(doh.socket, server_side=True)
-    threading.Thread(target=doh.serve_forever, daemon=True).start()
+    if not MACOS:
+        doh = ThreadingHTTPServer(("0.0.0.0", 443), DohHandler)
+        doh.socket = make_certs().wrap_socket(doh.socket, server_side=True)
+        threading.Thread(target=doh.serve_forever, daemon=True).start()
     print("upstream ready", flush=True)
     try:
         server.serve_forever()

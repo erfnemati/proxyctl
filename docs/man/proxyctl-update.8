@@ -8,7 +8,7 @@ proxyctl\-update \- update the core, geo files and subscriptions; automatic upda
 .SH DESCRIPTION
 `update` alone does the core, the geo files and the subscriptions. `update self` installs proxyctl's own latest release, when it was installed from the .deb.
 
-A systemd timer updates by itself: daily, geo files and subscriptions, unless [update] in config.toml says otherwise. `update auto` shows what is on, `update auto off` turns it off and `update auto on` on again.
+A systemd timer (a launchd job on macOS) updates by itself: daily, geo files and subscriptions, unless [update] in config.toml says otherwise. `update auto` shows what is on, `update auto off` turns it off and `update auto on` on again.
 .SH OPTIONS
 .TP
 \fBcore|geo|subs|self|all|auto\fR

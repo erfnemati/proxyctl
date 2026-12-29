@@ -1,4 +1,5 @@
-"""ssh: git over SSH to the git hosts goes through the proxy's SOCKS side (nc.openbsd)."""
+"""ssh: git over SSH to the git hosts goes through the proxy's SOCKS side (nc.openbsd; on macOS
+the system's own nc)."""
 import os
 import urllib.parse
 
@@ -6,7 +7,6 @@ from proxyctl.tools.base import OFF, Proof, Tool, ToolError, drop, proxy_address
 from proxyctl.tools.git import url_of
 
 CONF = "etc/ssh/ssh_config.d/proxyctl.conf"
-NC = "/bin/nc.openbsd"
 # The second name each service offers for SSH (on port 443).
 ALSO = {"github.com": "ssh.github.com", "gitlab.com": "altssh.gitlab.com"}
 
@@ -40,13 +40,15 @@ class Ssh(Tool):
         self._need_netcat()
         put(self.conf, f"""# proxyctl: git over SSH goes through the local proxy (SOCKS side).
 Host {' '.join(hosts)}
-  ProxyCommand {NC} -X 5 -x {proxy_address(self.ctx.settings)} %h %p
+  ProxyCommand {self.platform.netcat} -X 5 -x {proxy_address(self.ctx.settings)} %h %p
 """)
         return f"on ({', '.join(hosts)})"
 
     def _need_netcat(self):
-        if os.path.exists(self.paths.under(NC)):
+        if os.path.exists(self.paths.under(self.platform.netcat)):
             return
+        if self.platform.name != "linux":
+            raise ToolError(f"{self.platform.netcat} is missing")
         # Fetched through the proxy even when apt itself is not set to use it.
         opts = ["-o", f"Acquire::http::Proxy={self.url}", "-o",
                 f"Acquire::https::Proxy={self.url}", "-o", "Acquire::Retries=3"]

@@ -24,6 +24,7 @@ class Docker(Tool):
                "Docker)")
     program = "dockerd"
     absent = "Docker is not installed"
+    systems = ("linux",)
     # migrate: the old drop-in set the same values, so the daemon need not restart
     keep_running = False
 

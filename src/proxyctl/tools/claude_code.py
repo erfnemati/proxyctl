@@ -107,6 +107,8 @@ class ClaudeCode(Tool):
         """Read rules for the files that name proxy servers. Claude Code writes an absolute
         path with a leading //."""
         files = ["/var/lib/proxyctl/**", "/etc/proxyctl/**"]
+        if self.platform.name == "macos":      # /var and /etc are links there
+            files += ["/private" + f for f in files] + ["/private/var/log/proxyctl/**"]
         files += list(self.ctx.settings.guard.external_configs)
         return [f"Read(/{p})" for p in files]
 

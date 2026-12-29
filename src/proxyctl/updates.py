@@ -122,7 +122,7 @@ def _seed_geo(ctx, state, staging, version):
 def latest_core(ctx):
     """(version, asset, assets) of the newest release for this machine."""
     tag, assets = net.latest_release(ctx, ctx.settings.core.releases)
-    name = ctx.core.release_asset(_machine())
+    name = ctx.core.release_asset(_machine(), ctx.platform.name)
     if not name:
         raise CoreError(f"no {ctx.core.kind} build is known for {_machine()}")
     if name not in assets:

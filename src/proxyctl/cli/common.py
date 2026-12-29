@@ -142,6 +142,7 @@ def make_context(args, out):
             raise
         s, config_error = settings.Settings(), str(e)
     plat = current_platform(paths)
+    paths = plat.paths             # the same root, with this system's own places
     core = cores.get(s.core.kind, paths)
     store = Store(paths.state, paths.lock)
     ctx = Context(paths, s, plat, core, store, say=out.say)

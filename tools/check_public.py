@@ -29,7 +29,7 @@ ALLOWED_HOSTS = {  # public-ok
     "xtls.github.io", "deb.debian.org", "security.debian.org", "pypi.org", "docs.python.org",
     "www.debian.org", "keepachangelog.com", "semver.org", "opensource.org", "docs.astral.sh",
     "download.docker.com", "gitlab.com", "api.anthropic.com", "registry-1.docker.io",
-    "platform.claude.com", "localhost",
+    "platform.claude.com", "www.python.org", "localhost",
 }
 ALLOWED_SUFFIXES = (".example.com", ".example.org", ".example.net",  # public-ok
                     ".example", ".test", ".invalid", ".localhost", ".local", ".lan", ".internal")

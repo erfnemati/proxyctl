@@ -2,9 +2,11 @@
 
 `Paths` maps every file proxyctl uses under an optional root prefix (`--root DIR`, used by tests
 and offline bundles). `Platform` is the only way pure code reaches services, users, ports and
-(later) the firewall and resolver. Linux is the one real backend; tests use a fake.
+(later) the firewall and resolver. The defaults here are Linux's (systemd); linux.py and macos.py
+are the real backends, tests use a fake.
 """
 import os
+import shlex
 import socket
 import subprocess
 from abc import ABC, abstractmethod
@@ -98,8 +100,19 @@ class PlatformError(Exception):
 class Platform(ABC):
     """Services, users and ports. Guard steps add firewall and resolver hooks here."""
 
+    name = "linux"
+    has_guard = True           # the kill switch and split DNS work here
+    can_mirror = True          # `source add --sync`: a unit that watches v2rayN's database
+    netcat = "/bin/nc.openbsd"     # a netcat with -X 5 and -x, for ssh
+    listen_tool = "ss"         # what listening() runs
+    temp_dir = None            # where the core's user can read a temporary file (None: default)
+
     def __init__(self, paths=None):
         self.paths = paths or Paths()
+
+    def unavailable(self, command):
+        """Why a command does not work on this system, or None."""
+        return None
 
     # ----- privileges and users -----
 
@@ -199,6 +212,35 @@ class Platform(ABC):
         """Make the service manager read changed unit files and drop-ins."""
         self.run(["systemctl", "daemon-reload"])
 
+    def core_unit(self, core, settings):
+        """The text install_unit() takes for the core."""
+        return core.unit(settings)
+
+    def update_units(self, argv, interval):
+        """[(name, text)] of what runs argv every interval; the last one is the timer."""
+        from proxyctl import autoupdate
+        return [(autoupdate.SERVICE, autoupdate.service_unit(shlex.join(argv))),
+                (autoupdate.TIMER, autoupdate.timer_unit(interval))]
+
+    def update_due(self, interval):
+        """False when the timer fires more often than the interval and it is too early."""
+        return True
+
+    def update_done(self):
+        """A scheduled update went well."""
+
+    def comes_back(self, unit):
+        """True if the installed unit restarts by itself."""
+        try:
+            with open(os.path.join(self.paths.units, unit)) as f:
+                return "\nRestart=always\n" in f.read()
+        except OSError:
+            return False
+
+    def how_to_look(self, unit):
+        """The command that shows a person why a unit does not run."""
+        return f"systemctl status {unit}"
+
     def is_failed(self, name):
         return self.run(["systemctl", "is-failed", "--quiet", name])[0] == 0
 
@@ -208,6 +250,30 @@ class Platform(ABC):
         rc, out = self.run(["journalctl", "-u", unit, "--since", f"@{int(since)}", "-o", "cat",
                             "--no-pager"])
         return out if rc == 0 else None
+
+    def listening(self):
+        """[(address, port)] of the listening TCP sockets, or None when that is unknown."""
+        rc, out = self.run(["ss", "-Hltn"])
+        if rc != 0:
+            return None
+        found = []
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) > 3:
+                addr, _, port = parts[3].rpartition(":")
+                if port.isdigit():
+                    found.append((addr.strip("[]").split("%")[0], int(port)))
+        return found
+
+    # ----- tools -----
+
+    def python_env(self):
+        """Variables a Python started with an empty environment needs."""
+        return {}
+
+    def git_configs(self):
+        """git's system-wide config files on this machine."""
+        return ["etc/gitconfig"]
 
     # ----- guard hooks -----
 

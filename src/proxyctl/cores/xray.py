@@ -19,6 +19,9 @@ from proxyctl.model import ROUTE_TARGETS, slug
 
 ARCH = {"x86_64": "64", "amd64": "64", "aarch64": "arm64-v8a", "arm64": "arm64-v8a",
         "armv7l": "arm32-v7a", "i686": "32", "i386": "32", "riscv64": "riscv64"}
+MAC_ARCH = {k: ARCH[k] for k in ("x86_64", "arm64")}
+# What a bare binary starts with: ELF, Mach-O (64 bit), Mach-O for several CPUs.
+BINARY = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 
 
 class Unsupported(CoreError):
@@ -373,9 +376,9 @@ WantedBy=multi-user.target
                                    "outboundTag": "c-" + n} for n in ports]},
         }
 
-    def release_asset(self, machine):
-        arch = ARCH.get(machine)
-        return f"Xray-linux-{arch}.zip" if arch else None
+    def release_asset(self, machine, system="linux"):
+        arch = (MAC_ARCH if system == "macos" else ARCH).get(machine)
+        return f"Xray-{system}-{arch}.zip" if arch else None
 
     def unpack(self, data, dest):
         """The binary and the geo files bundled with it, from a release zip or a bare binary."""
@@ -392,7 +395,7 @@ WantedBy=multi-user.target
                                 f.write(z.read(n))
             except zipfile.BadZipFile:
                 raise CoreError("the release file is not a valid zip") from None
-        elif data[:4] == b"\x7fELF":
+        elif data[:4] in BINARY:
             with open(os.path.join(dest, "xray"), "wb") as f:
                 f.write(data)
         else:

@@ -27,6 +27,9 @@ How often and what is in `config.toml`:
 Run `sudo proxyctl apply` after a change. `sudo journalctl -u proxyctl-update` shows what the runs
 did, `systemctl list-timers proxyctl-update.timer` when the next one is.
 
+On macOS a launchd job does this and `update self` does not work; see
+[setup-macos.md](setup-macos.md#what-is-different-from-linux).
+
 ## What can go wrong
 
 - Downloads go through the local proxy and need a published SHA-256, as by hand.

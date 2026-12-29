@@ -20,6 +20,9 @@ was turned on for, otherwise the one behind `sudo`. Its deny rules (`Read(//var/
 Code from reading server keys and do no harm without a proxy. They are a settings rule, not a
 sandbox.
 
+On macOS there is no `apt` and `docker`, `system-proxy` sets the proxy in System Settings, and
+`shell` and `git` use other files: see [setup-macos.md](setup-macos.md#use-it).
+
 `tools status` says `on`, `off` or `stale`. Stale means the settings are proxyctl's but point at
 an old address or port; `tools on` again fixes it.
 

@@ -5,4 +5,4 @@ from proxyctl.platform.base import Platform
 
 class WindowsPlatform(Platform):
     def __init__(self, paths=None):
-        raise NotImplementedError("proxyctl runs on Linux only for now")
+        raise NotImplementedError("proxyctl runs on Linux and macOS only for now")

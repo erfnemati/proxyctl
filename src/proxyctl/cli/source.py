@@ -92,6 +92,9 @@ def cmd_add(ctx, args, out):
     if not args.sync:
         raise Fail("source add mirrors v2rayN and needs --sync (for a one-time copy: "
                    "proxyctl source import v2rayn)")
+    if not ctx.platform.can_mirror:
+        raise Fail("mirroring v2rayN is not available on macOS yet; nothing was changed (copy its "
+                   "profiles once with: proxyctl source import v2rayn --db PATH)")
     name = _name(args.name)
     snap, path = _snapshot(ctx, args.db)
     types = _types(args.include_types)

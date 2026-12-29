@@ -1,0 +1,57 @@
+# macOS: the unit tests, and an end-to-end run on a real one (install, launchd, Xray against the
+# fake upstream, system proxy, uninstall). Only for changes it could notice; drafts are skipped.
+name: macos
+on:
+  push:
+    branches: [macos]
+    paths: &paths
+      - "src/**"
+      - "packaging/macos/**"
+      - "install-macos.sh"
+      - "tests/unit/**"
+      - "tests/macos/**"
+      - "tests/container/upstream.py"
+      - ".github/workflows/macos.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *paths
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:                 # a pull request gets this from ci.yml
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff check src tests tools
+      - run: python3 tools/check_public.py
+      - run: python3 tools/gen_docs.py --check
+      - run: shellcheck install-macos.sh packaging/macos/uninstall.sh packaging/macos/proxyctl
+  test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26              # Apple silicon
+            asset: Xray-macos-arm64-v8a.zip
+            sha256: c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d
+          - os: macos-15-intel
+            asset: Xray-macos-64.zip
+            sha256: feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 --version && make test
+      - name: get Xray
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xray.zip" \
+            "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/${{ matrix.asset }}"
+          echo "${{ matrix.sha256 }}  $RUNNER_TEMP/xray.zip" | shasum -a 256 -c -
+      - name: end to end
+        run: sudo CI=true "$(command -v python3)" tests/macos/e2e.py "$RUNNER_TEMP/xray.zip"
