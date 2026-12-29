@@ -342,7 +342,8 @@ def test_tools(files):
 
     out = px(f"tools on --user {USER}")
     check("tools on", all(re.search(rf"^{n} +on", out, re.M) for n in (
-        "system-proxy", "shell", "git", "ssh", "claude-code")) and not re.search(r"^(apt|docker) ", out, re.M), out)
+        "system-proxy", "shell", "git", "ssh", "claude-code"))
+          and not re.search(r"^(apt|docker) ", out, re.M), out)
     states = {r["name"]: r["state"] for r in json.loads(px(f"tools status --user {USER} --json"))}
     check("tools status", set(states.values()) == {"on"} and "docker" not in states, states)
     for flag in ("-getwebproxy", "-getsecurewebproxy", "-getsocksfirewallproxy"):

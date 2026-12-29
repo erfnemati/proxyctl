@@ -5,8 +5,9 @@ updates, the system proxy and the shell, git and ssh settings. There is no kill 
 DNS yet: `guard` and `dns` say so and change nothing.
 
 This is a test version, on the branch `macos`. There is no release of it. It is tested on GitHub's
-macOS machines (macOS 26 on Apple silicon, macOS 15 on Intel) against a test server, not yet on a
-Mac somebody works on. See [Please test](#please-test).
+macOS machines against a test server: macOS 26 on Apple silicon with Python from Homebrew, macOS 15
+on Intel with Python from python.org. It has not run on a Mac somebody works on yet. See
+[Please test](#please-test).
 
 ## What you need
 

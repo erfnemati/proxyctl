@@ -6,7 +6,8 @@ for p in "@PYTHON@" /opt/homebrew/bin/python3.[1-9][0-9] /usr/local/bin/python3.
     if ! [ -x "$p" ] || ! "$p" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
         continue
     fi
-    # shellcheck disable=SC2093  # the loop goes on only past a Python that cannot be used
+    # The loop goes on only past a Python that cannot be used.
+    # shellcheck disable=SC2093
     exec "$p" -I -c 'import sys
 sys.path.insert(0, "/usr/local/lib/proxyctl")
 sys.argv[0] = "/usr/local/bin/proxyctl"
