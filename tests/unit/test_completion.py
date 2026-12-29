@@ -60,6 +60,7 @@ class Shells(unittest.TestCase):
         return r.stdout.split()
 
 
+@unittest.skipIf(sys.platform == "darwin", "macOS's own bash is too old for the bash script")
 @unittest.skipUnless(shutil.which("bash"), "bash is not installed")
 class BashTest(Shells):
     def complete(self, line):

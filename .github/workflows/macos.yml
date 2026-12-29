@@ -49,9 +49,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 --version && make test
       - name: get Xray
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xray.zip" \
             "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/${{ matrix.asset }}"
           echo "${{ matrix.sha256 }}  $RUNNER_TEMP/xray.zip" | shasum -a 256 -c -
       - name: end to end
+        if: ${{ !cancelled() }}
         run: sudo CI=true "$(command -v python3)" tests/macos/e2e.py "$RUNNER_TEMP/xray.zip"

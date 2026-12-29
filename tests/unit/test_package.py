@@ -244,7 +244,7 @@ class BundleTest(unittest.TestCase):
                 t.addfile(info, io.BytesIO(data))
         with self.assertRaises(bundle.BundleError):
             bundle.apply(self.dst, self.dst.store.load(), self.file)
-        with mock.patch.object(bundle, "local_arch", return_value="arm64"):
+        with mock.patch.object(bundle, "local_arch", return_value="riscv64"):
             self.make()
         with self.assertRaises(bundle.BundleError):
             bundle.apply(self.dst, self.dst.store.load(), self.file)

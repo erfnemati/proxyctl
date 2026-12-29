@@ -227,7 +227,8 @@ class Platform(ABC):
         return True
 
     def update_done(self):
-        """A scheduled update went well."""
+        """Note that a scheduled update went well, if update_due() needs to know."""
+        return None
 
     def comes_back(self, unit):
         """True if the installed unit restarts by itself."""
