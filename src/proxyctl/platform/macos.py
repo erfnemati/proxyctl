@@ -1,5 +1,5 @@
-"""The macOS backend: launchd for services and timers, dscl for the core's user,
-SystemConfiguration for the system proxy. There is no guard here yet.
+"""The macOS backend: launchd for services and timers, dscl for system users,
+SystemConfiguration for the system proxy, pf for guard's rules.
 
 The code around it names units as systemd does (proxyctl-core.service, proxyctl-update.timer).
 Here each is one launchd job, proxyctl.core or proxyctl.update, with its plist in
@@ -22,17 +22,14 @@ import time
 from dataclasses import dataclass
 
 from proxyctl.files import write_atomic
+from proxyctl.guard import pf
 from proxyctl.platform.base import Paths, PlatformError
 from proxyctl.platform.posix import PosixPlatform
 
 LOGS = "proxyctl.logs"
 UPDATE = "proxyctl-update.timer"
 SYSTEM_CERTS = "/etc/ssl/cert.pem"
-NO_GUARD = ("the kill switch and split DNS (guard, dns) are not available on macOS yet; "
-            "nothing was changed")
 NOT_HERE = {
-    "guard": NO_GUARD,
-    "dns": NO_GUARD,
     "migrate": "migrate moves an older Linux setup to proxyctl; there is nothing for it on macOS",
     "bundle": "bundles are made on and for Debian machines, not macOS",
 }
@@ -46,6 +43,11 @@ for f in "$@"; do
     [ -f "$f" ] && [ "$(stat -f %z "$f")" -gt "$max" ] || continue
     ( umask 077; tail -c "$keep" "$f" > "$f.old" ) && : > "$f"
 done"""
+# argv: seconds, the time it ends, guard-off.sh, and what to run then.
+REVERT = '''left=$1 end=$2 off=$3; shift 3
+while [ "$left" -gt 0 ] && [ "$(date +%s)" -lt "$end" ]; do sleep 1; left=$((left - 1)); done
+"$@" || "$off"'''
+GUARD_OFF = "/usr/local/lib/proxyctl/guard-off.sh"
 _STAMP = re.compile(r"(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)(\.\d+)? ")
 
 
@@ -90,7 +92,6 @@ def system_certs():
 
 class MacPlatform(PosixPlatform):
     name = "macos"
-    has_guard = False
     can_mirror = False
     netcat = "/usr/bin/nc"
     listen_tool = "netstat"
@@ -134,6 +135,11 @@ class MacPlatform(PosixPlatform):
             self.run(["dscl", ".", "-delete", record])
         raise PlatformError(f"could not create the system user {name}")
 
+    def delete_system_user(self, name):
+        if self.owns_units() and self.user_ids(name):
+            for record in (f"/Users/{name}", f"/Groups/{name}"):
+                self.run(["dscl", ".", "-delete", record])
+
     # ----- launchd -----
 
     def _plist(self, unit):
@@ -152,8 +158,8 @@ class MacPlatform(PosixPlatform):
         """True inside the job itself, which must not unload itself half way."""
         return os.environ.get("XPC_SERVICE_NAME") == name
 
-    def _load(self, name):
-        path = os.path.join(self.paths.units, name + ".plist")
+    def _load(self, name, path=None):
+        path = path or os.path.join(self.paths.units, name + ".plist")
         for _ in range(10):      # right after an unload launchd can still refuse for a moment
             if self._launchctl("bootstrap", "system", path)[0] == 0 or self._print(name):
                 return True
@@ -233,7 +239,8 @@ class MacPlatform(PosixPlatform):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(path)
             return
-        logs = [os.path.join(self.paths.logs, n) for n in ("core.log", "update.log")]
+        logs = [os.path.join(self.paths.logs, n) for n in (
+            "core.log", "update.log", "dns.log", "guard.log")]
         text = plistlib.dumps({
             "Label": LOGS, "StartInterval": 3600, "ProcessType": "Background",
             "ProgramArguments": ["/bin/sh", "-c", TRIM, "sh", "10000000", "1000000", *logs],
@@ -382,22 +389,188 @@ class MacPlatform(PosixPlatform):
         from proxyctl.platform import macos_prefs
         macos_prefs.change(changes)
 
-    # ----- guard: not yet -----
+    # ----- guard: pf -----
+
+    def guard(self):
+        from proxyctl.guard.macos import MacGuard
+        return MacGuard(self)
+
+    def _pf(self, *args):
+        """pfctl on guard's own anchor. Nothing here touches other rules."""
+        return self.run(["pfctl", "-q", "-a", pf.ANCHOR, *args])
 
     def firewall_check(self, ruleset_path):
-        raise PlatformError(NO_GUARD)
+        return self._pf("-n", "-f", ruleset_path)[0] == 0
+
+    def firewall_reached(self):
+        """True when the main rules use the anchors under com.apple/, as those of macOS do."""
+        return 'anchor "com.apple/*" all' in self.run(["pfctl", "-q", "-s", "rules"])[1]
 
     def firewall_apply(self, ruleset_path):
-        raise PlatformError(NO_GUARD)
+        return self._pf("-f", ruleset_path)[0] == 0 and self._pf_enable()
 
-    def firewall_remove(self, table):
-        raise PlatformError(NO_GUARD)
+    @property
+    def _pf_token(self):
+        return os.path.join(self.paths.run, "guard-pf-token")
+
+    def _pf_enable(self):
+        """pf counts who wants it on: `-E` gives a token, `-X TOKEN` hands it back, and pf goes
+        off with the last one. So pf ends up as it was, on or off."""
+        try:
+            with open(self._pf_token) as f:
+                token = f.read().strip()
+        except OSError:
+            token = None
+        if token and re.search(rf"\b{token}\b", self.run(["pfctl", "-q", "-s", "References"])[1]):
+            return True
+        # The token is printed on stderr.
+        rc, out = self.run(["/bin/sh", "-c", "pfctl -E 2>&1"])
+        m = re.search(r"Token : (\d+)", out)
+        if rc != 0 or not m:
+            return False
+        write_atomic(self._pf_token, m.group(1) + "\n", 0o600)
+        return True
+
+    def firewall_loaded(self):
+        """True when pf is on and has guard's rules."""
+        return "Status: Enabled" in self.run(["pfctl", "-q", "-s", "info"])[1] \
+            and bool(self._pf("-s", "rules")[1].strip())
+
+    def firewall_close(self, addresses):
+        """Add addresses to the table of closed ones."""
+        return self._pf("-t", pf.KILL, "-T", "add", *addresses)[0] == 0
+
+    def firewall_closed(self):
+        """How many addresses that table has, or None."""
+        rc, out = self._pf("-t", pf.KILL, "-T", "show")
+        return len(out.split()) if rc == 0 else None
+
+    def firewall_remove(self, table=None):
+        # Not `-F all`: that is more than the anchor's own rules and tables.
+        self._pf("-F", "rules")
+        self._pf("-F", "Tables")
+        gone = not self._pf("-s", "rules")[1].strip()
+        try:
+            with open(self._pf_token) as f:
+                token = f.read().strip()
+        except OSError:
+            return gone
+        if token.isdigit():
+            self.run(["pfctl", "-q", "-X", token])
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self._pf_token)
+        return gone
+
+    # ----- guard: DNS -----
+
+    def _dns_record(self):
+        from proxyctl.guard.macos import record_path
+        return record_path(self.paths)
+
+    def _dns_before(self, path):
+        """What guard replaced, by key: from its record, else from the preferences."""
+        from proxyctl.platform import macos_dns, macos_prefs
+        found = macos_dns.by_key(macos_prefs.dns_settings(self.paths.under(macos_prefs.FILE)))
+        return {**found, **(macos_dns.read_record(path).get("keys") or {})}
+
+    def network_dns(self):
+        """The network's own DNS servers, also while guard's are set."""
+        from proxyctl.platform import macos_dns
+        try:
+            store = macos_dns.Store()
+        except OSError:
+            return []
+        try:
+            return macos_dns.network_servers(store, self._dns_before(self._dns_record()))
+        finally:
+            store.close()
+
+    def dns_back(self, path):
+        """Put back what an ended DNS job left in place. Returns a problem or None."""
+        from proxyctl.platform import macos_dns
+        try:
+            store = macos_dns.Store()
+        except OSError as e:
+            return str(e)
+        try:
+            failed = macos_dns.give_back(store, {}, self._dns_before(path))
+        finally:
+            store.close()
+        if failed:
+            return "the DNS setting could not be put back; restart the Mac to get it back"
+        macos_dns.drop_record(path)
+        self.flush_dns()
+        return None
+
+    def flush_dns(self):
+        self.run(["dscacheutil", "-flushcache"])
+        self.run(["killall", "-HUP", "mDNSResponder"])
+
+    def dns_port_free(self):
+        from proxyctl.guard import resolver
+        try:
+            for s in resolver.bind():
+                s.close()
+        except OSError:
+            return False
+        return True
+
+    def vpn_connections(self):
+        """Names of the connected VPNs among those in System Settings."""
+        out = self.run(["scutil", "--nc", "list"])[1]
+        return re.findall(r'^\* \(Connected\).*?"(.*)"\s*(?:\[|$)', out, re.M)
+
+    # ----- guard: jobs that exist only while it is on -----
+
+    def start_job(self, name, text, directory, restart=False):
+        """Write a job's plist into a folder launchd does not read at boot, and load it; again
+        only when the text changed. True when it was loaded now, False when not at all."""
+        path = os.path.join(directory, name + ".plist")
+        same = False
+        with contextlib.suppress(FileNotFoundError), open(path, encoding="utf-8") as f:
+            same = f.read() == text
+        if same and not restart and self._print(name) is not None:
+            return None
+        job = plistlib.loads(text.encode())
+        if "StandardOutPath" in job and self.owns_units():
+            self._log_file(job["StandardOutPath"], None)
+        write_atomic(path, text)
+        if self._is_me(name) or not self.owns_units():
+            return True
+        return self._unload(name) and self._load(name, path)
+
+    def stop_job(self, name):
+        return True if self._is_me(name) or not self.owns_units() else self._unload(name)
+
+    def job_running(self, name):
+        return self.is_active(name.replace(".", "-", 1) + ".service")
+
+    def tell_job(self, name, signal):
+        return self._launchctl("kill", signal, f"system/{name}")[0] == 0
+
+    def kick_job(self, name):
+        return self._launchctl("kickstart", f"system/{name}")[0] == 0
+
+    # ----- timers -----
 
     def timer_start(self, unit, seconds, argv):
-        raise PlatformError(NO_GUARD)
+        """A job of launchd that waits and then runs argv. `sleep` stands still while the Mac
+        sleeps, so it looks at the clock too. When argv fails, guard-off.sh takes over."""
+        end = int(time.time()) + int(seconds)
+        text = plistlib.dumps({
+            "Label": label(unit + ".timer"), "RunAtLoad": True,
+            "ProgramArguments": ["/bin/sh", "-c", REVERT, "sh", str(int(seconds)), str(end),
+                                 GUARD_OFF, *argv],
+            "StandardOutPath": os.path.join(self.paths.logs, "guard.log"),
+            "StandardErrorPath": os.path.join(self.paths.logs, "guard.log"),
+        }).decode()
+        return self.start_job(label(unit + ".timer"), text, self.paths.run, restart=True) is True
 
     def timer_stop(self, unit):
-        raise PlatformError(NO_GUARD)
+        name = label(unit + ".timer")
+        self.stop_job(name)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(os.path.join(self.paths.run, name + ".plist"))
 
     def timer_active(self, unit):
-        return False
+        return self.job_running(label(unit + ".timer"))

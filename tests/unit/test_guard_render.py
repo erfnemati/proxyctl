@@ -121,7 +121,7 @@ class GoldenTest(unittest.TestCase):
         for users, uids, root in (({"_chrony": 5}, [5], False),
                                   ({"systemd-timesync": 4, "ntpsec": 6}, [4, 6], True)):
             with tempfile.TemporaryDirectory() as d, \
-                    mock.patch.object(genv, "_uid", users.get):
+                    mock.patch.object(genv, "uid_of", users.get):
                 ctx = make_context(d)
                 e = genv.gather(ctx.paths, ctx.platform, policy(CONFIG_ALL))
             self.assertEqual((e.ntp_uids, e.ntp_root), (uids, root))

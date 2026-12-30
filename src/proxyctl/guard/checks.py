@@ -11,18 +11,6 @@ from proxyctl import match
 from proxyctl.guard.env import full_tunnel_warnings
 from proxyctl.guard.plan import DOH
 
-CONNECT = ("import socket, sys\n"
-           "s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)\n"
-           "s.close()\n")
-
-
-def direct_works(platform, host, port):
-    """True if `nobody` can open a TCP connection to host:port without the proxy."""
-    rc, _ = platform.run(["runuser", "-u", "nobody", "--", "python3", "-I", "-c", CONNECT,
-                          host, str(port)], timeout=15)
-    return rc == 0
-
-
 def resolve(name):
     """IPv4 addresses the system resolver gives for a name (through guard's DNS), or []."""
     try:
@@ -59,13 +47,13 @@ def run(ctx, policy, plan, port=443):
                 out.append((False, f"{name} does not resolve (normal when the proxy is down)"))
                 continue
             out.append((True, f"{name} resolves (DoH through the proxy)"))
-            if direct_works(plat, addrs[0], port):
+            if plat.guard().direct_works(addrs[0], port):
                 out.append((False, f"a direct connection to {name} got through"))
             else:
                 out.append((True, f"direct connections to {name} are blocked"))
     else:
         target = plan.doh[0][0] if plan.doh else "1.1.1.1"
-        if direct_works(plat, target, port):
+        if plat.guard().direct_works(target, port):
             out.append((False, "a direct connection to the internet got through"))
         else:
             out.append((True, "direct connections to the internet are blocked"))

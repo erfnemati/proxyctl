@@ -6,8 +6,9 @@ import argparse
 from dataclasses import dataclass, field
 
 GLOBAL = ("help", "version", "root", "json", "quiet", "verbose", "no_color")
-# Commands only the Debian package's maintainer scripts run: left out of docs and completion.
-HIDDEN = ("package-hook",)
+# Commands only the Debian package's maintainer scripts and launchd run: left out of docs and
+# completion.
+HIDDEN = ("package-hook", "serve-dns")
 FILE_METAVARS = ("FILE", "PATH", "DIR", "PATH|-", "URL|FILE")
 
 # What completes an argument, when its choices and metavar do not say: {(command, dest): words,

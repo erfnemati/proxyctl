@@ -18,7 +18,6 @@ import os
 
 from proxyctl import autoupdate, pipeline, tools
 from proxyctl.guard import apply as gapply
-from proxyctl.guard import setup as gsetup
 from proxyctl.guard import units as gunits
 from proxyctl.store import StoreError
 
@@ -72,6 +71,7 @@ def configure(ctx, old_version=None):
                 core.service, plat.core_unit(core, ctx.settings)))
     if gapply.applied(ctx.paths):
         def refresh():
+            ctx.platform.guard().upgraded()
             got, warnings = gapply.refresh(ctx, state)
             return got + [f"note: {w}" for w in warnings]
         lines += [f"guard: {x}" for x in _step(lines, "guard (it stays on as it was)", refresh)
@@ -105,7 +105,7 @@ def remove(ctx):
         lines += [f"guard off: {p}" for p in problems]
     if os.path.exists(gapply.Where(ctx.paths).setup):
         # NetworkManager told to leave resolv.conf alone would freeze DNS once proxyctl is gone.
-        got = _step(lines, "guard teardown", lambda: gsetup.teardown(ctx))
+        got = _step(lines, "guard teardown", lambda: ctx.platform.guard().teardown(ctx))
         lines += [f"guard: {x}" for x in got or []]
     plat = ctx.platform
     names = [autoupdate.TIMER, ctx.core.service]

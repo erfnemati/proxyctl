@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """proxyctl on a real macOS, end to end: install, launchd, a real Xray against the fake upstream
-of the container tests, the system proxy, updates, uninstall.
+of the container tests, the system proxy, guard with real pf rules, updates, uninstall.
 
 It changes the machine it runs on (users, launchd, /etc/hosts, network settings), so it is for a
 throwaway one: the GitHub runner of .github/workflows/macos.yml. Runs as root, from the
@@ -102,8 +102,8 @@ def loaded(job):
     return sh(f"launchctl print system/{job}")[0] == 0
 
 
-def pid():
-    m = re.search(r"^\s*pid = (\d+)", sh("launchctl print system/proxyctl.core")[1], re.M)
+def pid(job="core"):
+    m = re.search(r"^\s*pid = (\d+)", sh(f"launchctl print system/proxyctl.{job}")[1], re.M)
     return int(m.group(1)) if m else None
 
 
@@ -299,20 +299,228 @@ def test_updates():
           and b"\0" not in log and os.path.getsize(CORE_LOG + ".old") == 1_000_000, log[:300])
 
 
-def test_guard():
-    print("== guard", flush=True)
+GUARD_JOBS = ("proxyctl.dns", "proxyctl.guard-refresh", "proxyctl.guard-revert", "proxyctl.guard")
+KILL, OTHER = "example.com", "www.python.org"     # only opened and closed, never asked anything
 
-    def files():
-        return {p: read(p) for p in ("/var/lib/proxyctl/state.json", CONFIG, "/etc/resolv.conf",
-                                     "/etc/pf.conf")}
-    before, rules = files(), sh("pfctl -s info -s rules")[1].split("Debug")[0][:20]
-    for args in ("guard on", "guard try", "guard status", "guard off", "guard kill add "
-                 "example.org", "dns add example.org --via network"):
-        out = px(args, rc=1)
-        check(f"{args}: not available", "not available on macOS yet; nothing was changed" in out,
-              out)
-    same("guard changed nothing", files(), before)
-    check("pf is as it was", sh("pfctl -s info -s rules")[1].split("Debug")[0][:20] == rules)
+
+def direct(user, host, port=443):
+    """True if this user can open a TCP connection without the proxy."""
+    return sh(f"sudo -n -u {user} /usr/bin/nc -z -G 5 -w 5 {host} {port}")[0] == 0
+
+
+def udp(user):
+    """True if this user gets an answer from a DNS server on the internet."""
+    code = ("import socket\ns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+            "s.settimeout(4)\ns.connect(('8.8.8.8', 53))\n"
+            "s.send(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'))\n"
+            "s.recv(512)")
+    return sh(f"cd / && sudo -n -u {user} /usr/bin/python3 -I -", input=code)[0] == 0
+
+
+def dns_server():
+    """Who answers programs that read resolv.conf."""
+    m = re.search(r"SERVER: ([\d.a-f:]+)#", sh(f"dig +tries=1 +time=8 {OTHER}")[1])
+    return m.group(1) if m else None
+
+
+def resolves(name):
+    return "ip_address" in sh(f"dscacheutil -q host -a name {name}")[1]
+
+
+def dns_keys():
+    keys = re.findall(r"= (\S+/DNS)$", sh("echo list | scutil")[1], re.M)
+    return {k: sh("scutil", input=f"show {k}\n")[1] for k in keys}
+
+
+def net_state():
+    """Everything guard changes: pf and the DNS settings, kept and in use."""
+    code, info = sh("pfctl -s info 2>/dev/null")
+    return {"pf": info.split(" for ")[0].split("\n")[0],
+            "pf rules": sh("pfctl -s rules 2>/dev/null; pfctl -s nat 2>/dev/null")[1],
+            "pf anchors": sh("pfctl -v -s Anchors 2>/dev/null")[1],
+            "pf references": sh("pfctl -s References 2>/dev/null")[1],
+            "pf.conf": read("/etc/pf.conf"), "resolv.conf": read("/etc/resolv.conf"),
+            "networks": networks(), **dns_keys()}
+
+
+def back(name, before):
+    """macOS needs a moment to work out its DNS settings again."""
+    wait_for(lambda: net_state() == before, 15)
+    left = [j for j in GUARD_JOBS if loaded(j)]
+    check(name + ": no job is left", not left, left)
+    return same(name + ": pf and DNS are as before", net_state(), before)
+
+
+def guard_config(text):
+    with open(CONFIG) as f:
+        base = f.read().split("# guard", 1)[0]
+    with open(CONFIG, "w") as f:
+        f.write(base + "# guard\n[guard]\nallow_users = [\"root\", \"" + USER + "\"]\n" + text)
+
+
+def is_on():
+    return json.loads(px("guard status --json"))
+
+
+def closed(name, on=True):
+    """The kill list is closed for nobody, open for others, and the rest is open."""
+    got = {f"{KILL} for nobody": direct("nobody", KILL), f"{KILL} for {USER}": direct(USER, KILL),
+           f"{OTHER} for nobody": direct("nobody", OTHER)}
+    want = [not on, True, True]
+    return check(name, list(got.values()) == want, got)
+
+
+def guard_logs():
+    for f in ("dns.log", "guard.log"):
+        print(f"--- {f}\n{(read('/var/log/proxyctl/' + f) or b'').decode()[-3000:]}")
+
+
+def test_guard():
+    print("== guard: the kill list", flush=True)
+    before = net_state()
+    print(f"     pf is {before['pf']!r}; rules: {before['pf rules'].split(chr(10))}")
+    closed("before: everything is open", on=False)
+    guard_config("trial_seconds = 60\n")
+    out = px(f"guard kill add domain:{KILL}")
+    out = px("guard setup")
+    check("guard setup", "boot job installed" in out and "warning" not in out, out)
+    px("guard teardown")
+
+    out = px("guard try 70")
+    started = time.time()
+    print("     " + out.strip().replace("\n", "\n     "))
+    check("guard try: its own checks pass", "FAIL" not in out and "are blocked" in out
+          and "did not start" not in out, out)
+    closed("try: the kill list is closed")
+    check("try: the core gets there", via(url=f"https://{KILL}/") is not None)
+    check("try: programs that read resolv.conf ask guard", dns_server() == "127.0.0.1",
+          read("/etc/resolv.conf"))
+    st = is_on()
+    check("try: status", st["on"] and st["trial"]["timer"] and st["dns"] and st["rules_loaded"]
+          and st["kill_set"] > 0, st)
+    code, out = sh(f"cd /tmp && sudo -n -u nobody env HOME=/tmp nscurl https://{KILL}/")
+    code2, out2 = sh(f"cd /tmp && sudo -n -u nobody env HOME=/tmp nscurl https://{OTHER}/")
+    check("try: closed for macOS's own networking too (nscurl)", "Example Domain" not in out
+          and code2 == 0 and "ython" in out2, (code, out[:300], code2, out2[:300]))
+    check("try: nothing would start at boot", not [
+        f for f in os.listdir("/Library/LaunchDaemons") if "guard" in f or "dns" in f])
+    check("try: the network preferences are not touched", networks() == before["networks"])
+    check("try: ends by itself", wait_for(lambda: not is_on()["on"],
+                                          90 - (time.time() - started)), is_on())
+    check("try: not before its time", time.time() - started > 60, time.time() - started)
+    back("after the trial", before)
+    closed("after the trial: everything is open", on=False)
+
+    print("== guard: when things break", flush=True)
+    px("guard try 100")
+    os.kill(pid("dns"), 9)
+    t = time.time()
+    ok = wait_for(lambda: resolves(OTHER), 5)
+    check("a killed DNS job: names still resolve", ok, f"{time.time() - t:.1f} s")
+    check("a killed DNS job: it comes back", wait_for(
+        lambda: is_on()["dns"] and dns_server() == "127.0.0.1", 30), is_on())
+    closed("a killed DNS job: the kill list stays closed")
+    sh("pfctl -f /etc/pf.conf")         # what macOS does at boot, and people by hand
+    closed("the main pf rules loaded again: the kill list stays closed")
+    px("guard revert")
+    back("after guard revert", before)
+
+    px("guard try 20")
+    os.rename("/usr/local/bin/proxyctl", "/usr/local/bin/proxyctl.away")
+    gone_by_itself = wait_for(lambda: not loaded("proxyctl.dns"), 60)
+    time.sleep(2)
+    os.rename("/usr/local/bin/proxyctl.away", "/usr/local/bin/proxyctl")
+    check("a trial ends also when proxyctl is broken", gone_by_itself)
+    back("after a trial with a broken proxyctl", before)
+    check("status knows that it is off", not is_on()["on"], is_on())
+
+    print("== guard: DNS servers entered by hand", flush=True)
+    service = sh("networksetup -listallnetworkservices")[1].splitlines()[1]
+    sh(f"networksetup -setdnsservers '{service}' 8.8.8.8 1.1.1.1")
+    time.sleep(2)
+    by_hand = net_state()
+    px("guard try 200")
+    check("by hand: programs ask guard", dns_server() == "127.0.0.1", read("/etc/resolv.conf"))
+    check("by hand: System Settings still shows them", "8.8.8.8" in sh(
+        f"networksetup -getdnsservers '{service}'")[1])
+    conf = json.loads(read("/var/lib/proxyctl/guard/dns.json"))
+    check("by hand: guard asks them", conf["network"] == ["8.8.8.8", "1.1.1.1"], conf["network"])
+    # The network changes while guard is on.
+    sh(f"networksetup -setdnsservers '{service}' 1.0.0.1")
+    check("a change is picked up", wait_for(lambda: json.loads(read(
+        "/var/lib/proxyctl/guard/dns.json"))["network"] == ["1.0.0.1"], 20)
+        and wait_for(lambda: dns_server() == "127.0.0.1", 10))
+    sh(f"networksetup -setdnsservers '{service}' 8.8.8.8 1.1.1.1")
+    wait_for(lambda: json.loads(read("/var/lib/proxyctl/guard/dns.json"))["network"][0]
+             == "8.8.8.8", 20)
+    code, out = sh("/usr/local/lib/proxyctl/guard-off.sh")
+    check("guard-off.sh", code == 0 and "guard is off" in out, out)
+    back("after guard-off.sh", by_hand)
+    px("guard try 200")
+    sh("launchctl kill SIGKILL system/proxyctl.dns")
+    time.sleep(8)
+    px("guard off")
+    back("by hand, a killed DNS job, guard off", by_hand)
+    sh(f"networksetup -setdnsservers '{service}' Empty")
+    time.sleep(2)
+    now = net_state()
+    # networksetup leaves an empty setting where there was none
+    before["networks"] = now["networks"]
+    before.update({k: v for k, v in now.items() if k.startswith("Setup:")})
+
+    print("== guard: kept, and after a restart", flush=True)
+    px("guard try 200")
+    out = px("guard keep")
+    check("keep", "stays on" in out and is_on()["boot"] == "on"
+          and not loaded("proxyctl.guard-revert"), out)
+    out = px("guard kill add domain:example.org")
+    check("a new kill entry applies at once", "guard: applied" in out
+          and not direct("nobody", "example.org"), out)
+    px("guard kill remove 2")
+    px("dns add domain:example.net --via proxy")
+    check("a DNS rule applies at once", wait_for(lambda: resolves("example.net"), 10)
+          and "DoH" in px("dns which example.net"))
+    px("dns remove 1")
+    # What a restart leaves: no jobs, no anchor, no DNS setting, an empty /var/run.
+    for job in ("proxyctl.guard-refresh", "proxyctl.dns"):
+        sh(f"launchctl bootout system/{job}")
+    wait_for(lambda: not loaded("proxyctl.dns"), 10)
+    sh("pfctl -a com.apple/proxyctl -F rules; pfctl -a com.apple/proxyctl -F Tables; "
+       "pfctl -X $(cat /var/run/proxyctl/guard-pf-token); rm -f /var/run/proxyctl/guard*")
+    closed("restart: open until the boot job runs", on=False)
+    sh("launchctl bootstrap system /Library/LaunchDaemons/proxyctl.guard.plist")
+    check("restart: the boot job turns guard on", wait_for(
+        lambda: is_on()["on"] and is_on()["dns"], 40), is_on())
+    closed("restart: the kill list is closed")
+    out = px("doctor --guard --json")
+    doc = json.loads(out[:out.rindex("]") + 1])
+    check("doctor --guard", doc and all(r["status"] in ("ok", "note") for r in doc), doc)
+
+    print("== guard: everything", flush=True)
+    guard_config("kill_switch = \"all\"\n")
+    out = px("guard try 90")
+    print("     " + out.strip().replace("\n", "\n     "))
+    check("all: its own checks pass", "FAIL" not in out and "the internet are blocked" in out, out)
+    got = {"tcp, nobody": direct("nobody", OTHER), "tcp, allowed": direct(USER, OTHER),
+           "udp, nobody": udp("nobody"), "udp, allowed": udp(USER)}
+    check("all: only allowed users get out", list(got.values()) == [False, True, False, True], got)
+    code, out = sh("cd /tmp && sudo -n -u nobody ping -c 1 -t 4 8.8.8.8")
+    check("all: no ping", code != 0, out)
+    code, out = sh(f"cd /tmp && sudo -n -u nobody curl -sS -m 15 -o /dev/null -w '%{{http_code}}' "
+                   f"-x http://127.0.0.1:10808 https://{OTHER}/")
+    check("all: everybody gets out through the proxy", out.strip() == "200", out)
+    router = re.search(r"gateway: (\S+)", sh("route -n get default")[1])
+    code, out = sh(f"cd /tmp && sudo -n -u nobody ping -c 1 -t 4 {router.group(1)}")
+    print(f"note: ping to the router as nobody: exit {code}")
+    check("all: names go over HTTPS through the proxy", dns_server() == "127.0.0.1"
+          and "DoH" in px(f"dns which {OTHER}") and resolves("example.edu"))
+    px("guard revert")
+    check("all: back to the kept rules", is_on()["on"] and is_on()["kill_switch"] == "domains",
+          is_on())
+    closed("all: back to the kill list")
+    px("guard disable")
+    back("after guard disable", before)
+    guard_config("")
 
 
 def doctor(rc=0):
@@ -392,7 +600,8 @@ def gone():
                         "/usr/local/share/zsh/site-functions/_proxyctl",
                         "/usr/local/share/man/man8/proxyctl.8") if os.path.exists(p)]
     left += [f for f in os.listdir("/Library/LaunchDaemons") if f.startswith("proxyctl")]
-    left += [j for j in ("proxyctl.core", "proxyctl.update", "proxyctl.logs") if loaded(j)]
+    left += [j for j in ("proxyctl.core", "proxyctl.update", "proxyctl.logs", *GUARD_JOBS)
+             if loaded(j)]
     return left
 
 
@@ -401,8 +610,13 @@ def test_upgrade_and_uninstall(before, files):
     def names():
         return [r["name"] for r in json.loads(px("list --json"))]
     listing = names()
-    old = pid()
+    net = net_state()
+    px("guard on --no-trial")
+    old, old_dns = pid(), pid("dns")
     install()
+    check("upgrade: guard stays on, with the new code", is_on()["on"] and wait_for(
+        lambda: is_on()["dns"], 15) and pid("dns") not in (None, old_dns), is_on())
+    closed("upgrade: the kill list is closed")
     check("upgrade: the core was restarted", pid() not in (None, old), (old, pid()))
     check("upgrade: the connections are kept and traffic flows", names() == listing
           and via() is not None, (listing, names(), via()))
@@ -412,18 +626,22 @@ def test_upgrade_and_uninstall(before, files):
         and not os.path.exists("/usr/local/bin/proxyctl"), out)
     same("the network services are as before", networks(), before)
     same("the files are as before", touched(), files)
+    back("uninstall with guard on", net)
     install()
     px("apply")
     check("installed again with the kept settings", running() and via() is not None)
     px("tools on system-proxy shell git ssh")
+    px("guard try 300")
+    closed("guard with the kept settings")
     code, out = sh(UNINSTALL)
     check("uninstall", code == 0, out)
     print("     " + out.strip().replace("\n", "\n     "))
     same("the network services are as before the first install", networks(), before)
     same("the files are as before the first install", touched(), files)
     check("nothing is left", gone() == [], gone())
-    check("the core's user is gone", sh("dscl . -read /Users/_proxyctl")[0] != 0
-          and sh("dscl . -read /Groups/_proxyctl")[0] != 0)
+    back("uninstall during a trial", net)
+    check("the system users are gone", not re.search(
+        "_proxyctl", sh("dscl . -list /Users; dscl . -list /Groups")[1]))
     check("nothing listens any more", via() is None
           and "10808" not in sh("netstat -anW -p tcp | grep LISTEN")[1])
 
@@ -449,6 +667,7 @@ def main():
         traceback.print_exc()
     finally:
         if FAILED:
+            guard_logs()
             for cmd in ("launchctl print system/proxyctl.core | head -60",
                         f"tail -40 {CORE_LOG}", "tail -20 /tmp/up/xray.out"):
                 print(f"--- {cmd}\n{sh(cmd)[1]}")

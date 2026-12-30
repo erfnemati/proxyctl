@@ -4,7 +4,8 @@
 #     sudo /usr/local/lib/proxyctl/uninstall.sh                   everything
 #     sudo /usr/local/lib/proxyctl/uninstall.sh --keep-settings   leave settings and connections
 #
-# It first turns the tools off, which puts the system proxy back as it was, and stops the jobs.
+# It first turns the tools and guard off, which puts the system proxy, pf and DNS back as they
+# were, and stops the jobs.
 set -eu
 
 keep=no
@@ -24,6 +25,11 @@ if grep -q '": {' /var/lib/proxyctl/tools.json 2>/dev/null; then
     echo "Try: sudo proxyctl tools off, then run this again." >&2
     exit 1
 fi
+# Guard is off already; this is for when proxyctl itself does not run any more.
+if ! /usr/local/lib/proxyctl/guard-off.sh >/dev/null; then
+    echo "uninstall: guard could not be turned off (see above), so nothing was deleted." >&2
+    exit 1
+fi
 
 # The jobs are stopped already; this is for one that proxyctl could not stop.
 for job in proxyctl.update proxyctl.core proxyctl.logs; do
@@ -33,6 +39,10 @@ done
 rm -rf /var/run/proxyctl /var/log/proxyctl
 if [ "$keep" = no ]; then
     rm -rf /var/lib/proxyctl /etc/proxyctl
+    if id _proxyctl_dns >/dev/null 2>&1; then
+        dscl . -delete /Users/_proxyctl_dns || true
+        dscl . -delete /Groups/_proxyctl_dns || true
+    fi
     if [ "${user:-_proxyctl}" = _proxyctl ] && id _proxyctl >/dev/null 2>&1; then
         dscl . -delete /Users/_proxyctl || echo "uninstall: the user _proxyctl is still there" >&2
         dscl . -delete /Groups/_proxyctl || true

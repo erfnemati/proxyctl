@@ -32,8 +32,18 @@ def services(path):
             for i, s in (prefs.get("NetworkServices") or {}).items()}
 
 
-class _Api:
-    """The few functions needed, with their C types."""
+def dns_settings(path):
+    """{id: the DNS settings entered by hand} of the network services that have some."""
+    try:
+        with open(path, "rb") as f:
+            found = plistlib.load(f).get("NetworkServices") or {}
+    except (OSError, plistlib.InvalidFileException):
+        return {}
+    return {i: s["DNS"] for i, s in found.items() if s.get("DNS")}
+
+
+class Api:
+    """The few functions needed (macos_dns.py uses it too), with their C types."""
 
     def __init__(self):
         p, n, b = ctypes.c_void_p, ctypes.c_long, ctypes.c_ubyte
@@ -54,7 +64,16 @@ class _Api:
                 (sc, "SCPreferencesPathSetValue", b, [p, p, p]),
                 (sc, "SCPreferencesPathRemoveValue", b, [p, p]),
                 (sc, "SCPreferencesCommitChanges", b, [p]),
-                (sc, "SCPreferencesApplyChanges", b, [p])):
+                (sc, "SCPreferencesApplyChanges", b, [p]),
+                (sc, "SCDynamicStoreCreate", p, [p, p, p, p]),
+                (sc, "SCDynamicStoreCopyValue", p, [p, p]),
+                (sc, "SCDynamicStoreCopyKeyList", p, [p, p]),
+                (sc, "SCDynamicStoreSetValue", b, [p, p, p]),
+                (sc, "SCDynamicStoreAddTemporaryValue", b, [p, p, p]),
+                (sc, "SCDynamicStoreRemoveValue", b, [p, p]),
+                (sc, "SCDynamicStoreSetNotificationKeys", b, [p, p, p]),
+                (sc, "SCDynamicStoreNotifyFileDescriptor", b, [p, ctypes.c_int32, p]),
+                (sc, "SCDynamicStoreCopyNotifiedKeys", p, [p])):
             fn = getattr(lib, name)
             fn.restype, fn.argtypes = result, args
             setattr(self, name, fn)
@@ -90,7 +109,7 @@ def merged(current, keys):
 
 def change(changes):
     """Apply {service id: {key: value or None}} to the services' proxy settings."""
-    api = _Api()
+    api = Api()
     name = api.string("proxyctl")
     prefs = api.SCPreferencesCreate(None, name, None)
     api.CFRelease(name)

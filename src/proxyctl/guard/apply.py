@@ -34,50 +34,16 @@ import shutil
 import sys
 import time
 
-from proxyctl import geo, guard
+from proxyctl import geo
 from proxyctl.files import write_atomic
-from proxyctl.guard import dnsmasq, doh, units
+from proxyctl.guard import units
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
-from proxyctl.guard.env import RESOLV_MARK
+from proxyctl.guard.system import GuardError, Where, read_json
 from proxyctl.store import StoreError
-
-FILES = (guard.NFT_FILE, dnsmasq.MAIN, dnsmasq.LISTS, doh.FILE)
-NM_RESOLV = "run/NetworkManager/resolv.conf"
-
-
-class GuardError(Exception):
-    """Guard was not changed, or not as asked. Safe to print."""
 
 
 # ---------- where things are ----------
-
-class Where:
-    def __init__(self, paths):
-        self.paths = paths
-        self.dir = paths.guard
-        self.mode = os.path.join(self.dir, "mode")
-        self.kept = os.path.join(self.dir, "kept.json")
-        self.last_good = os.path.join(self.dir, "last-good")
-        self.resolv_orig = os.path.join(self.dir, "resolv.conf.orig")
-        self.resolv_link = os.path.join(self.dir, "resolv.conf.link")
-        self.setup = os.path.join(self.dir, "setup.json")
-        self.trial_boot = os.path.join(self.dir, "trial-boot")
-        self.applied = os.path.join(paths.run, "guard-applied.json")
-        self.trial = os.path.join(paths.run, "guard-trial.json")
-        self.lock = os.path.join(paths.run, "guard.lock")
-
-    def file(self, name):
-        return os.path.join(self.dir, name)
-
-
-def read_json(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
-
 
 def _write_json(path, data, mode=0o600):
     write_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode)
@@ -141,15 +107,6 @@ def command(paths):
     return cmd
 
 
-def _user_or(name, fallback):
-    import pwd
-    try:
-        pwd.getpwnam(name)
-        return name
-    except KeyError:
-        return fallback
-
-
 # ---------- rendering and checking ----------
 
 def prepare(ctx, policy, state):
@@ -158,44 +115,27 @@ def prepare(ctx, policy, state):
         p = gplan.build(policy, genv.gather(ctx.paths, ctx.platform, policy, state))
     except gplan.PlanError as e:
         raise GuardError(str(e)) from None
-    return p, guard.render_files(p, ctx.paths.guard)
+    return p, ctx.platform.guard().render(p, ctx.paths.guard)
 
 
 def check_files(ctx, files):
-    """Let nft, dnsmasq and dnscrypt-proxy check the files; raise GuardError if one refuses.
+    """Let the programs that will read the files check them; raise GuardError if one refuses.
     Nothing outside paths.guard/.check is touched."""
     w = Where(ctx.paths)
     d = os.path.join(w.dir, ".check")
     os.makedirs(d, mode=0o700, exist_ok=True)
     for name, text in files.items():
-        if name == dnsmasq.MAIN:
-            text = text.replace(f"conf-file={w.file(dnsmasq.LISTS)}",
-                                f"conf-file={os.path.join(d, dnsmasq.LISTS)}")
         write_atomic(os.path.join(d, name), text, 0o644)
-    plat = ctx.platform
     try:
-        if not plat.firewall_check(os.path.join(d, guard.NFT_FILE)):
-            if plat.run(["nft", "--version"])[0] == 127:
-                raise GuardError("nft is not installed (apt install nftables)")
-            raise GuardError("nft refuses the generated rules; nothing changed")
-        rc, _ = plat.run(["dnsmasq", "--test", f"--conf-file={os.path.join(d, dnsmasq.MAIN)}"])
-        if rc == 127:
-            raise GuardError("dnsmasq is not installed (apt install dnsmasq-base)")
-        if rc != 0:
-            raise GuardError("dnsmasq refuses the generated config; nothing changed")
-        rc, _ = plat.run(["dnscrypt-proxy", "-config", os.path.join(d, doh.FILE), "-check"])
-        if rc == 127:
-            raise GuardError("dnscrypt-proxy is not installed (apt install dnscrypt-proxy)")
-        if rc != 0:
-            raise GuardError("dnscrypt-proxy refuses the generated config; nothing changed")
+        ctx.platform.guard().check(w, files, d)
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
 
-def read_last_good(paths):
-    w = Where(paths)
+def read_last_good(ctx):
+    w = Where(ctx.paths)
     out = {}
-    for name in FILES:
+    for name in ctx.platform.guard().files:
         try:
             with open(os.path.join(w.last_good, name), encoding="utf-8") as f:
                 out[name] = f.read()
@@ -204,144 +144,51 @@ def read_last_good(paths):
     return out
 
 
-# ---------- resolv.conf ----------
-
-def record_resolv(paths):
-    """Remember /etc/resolv.conf (a file, or a symlink and where it points) once, before guard
-    writes its own; `off` puts it back."""
-    w = Where(paths)
-    if os.path.exists(w.resolv_orig) or os.path.exists(w.resolv_link):
-        return
-    rc = paths.resolv_conf
-    text = genv.read(rc)
-    if text is not None and RESOLV_MARK in text:
-        return      # ours already (guard was on when the machine went down): nothing to keep
-    os.makedirs(w.dir, exist_ok=True)
-    if os.path.islink(rc):
-        write_atomic(w.resolv_link, os.readlink(rc), 0o644)
-    write_atomic(w.resolv_orig, text or "", 0o644)
-
-
-def _put_file(path, text):
-    """Replace a file's content; in place when it cannot be renamed over (a bind mount)."""
-    tmp = path + ".proxyctl.tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except OSError:
-        _rm(tmp)
-        if os.path.islink(path):
-            os.unlink(path)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-
-
-def write_resolv(paths, p):
-    w = Where(paths)
-    orig = genv.read(w.resolv_orig) or ""
-    nm = genv.read(paths.under(NM_RESOLV)) or ""
-    search = []
-    for text in (nm, orig):
-        for line in text.splitlines():
-            parts = line.split()
-            if parts and parts[0] == "search":
-                search = parts[1:]
-        if search:
-            break
-    lines = [f"{RESOLV_MARK} (proxyctl guard off gives DNS back to the network).",
-             "nameserver 127.0.0.1"]
-    if p.listen6:
-        lines.append("nameserver ::1")
-    if search:
-        lines.append("search " + " ".join(search))
-    lines.append("options edns0 trust-ad")
-    _put_file(paths.resolv_conf, "\n".join(lines) + "\n")
-
-
-def restore_resolv(paths):
-    """Put the recorded resolv.conf back exactly. Returns a problem text or None."""
-    w = Where(paths)
-    rc = paths.resolv_conf
-    link = genv.read(w.resolv_link)
-    orig = genv.read(w.resolv_orig)
-    if link:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(rc)
-        os.symlink(link, rc)
-    elif orig is not None:
-        nm = genv.read(paths.under(NM_RESOLV)) if (read_json(w.setup) or {}).get("nm") else None
-        _put_file(rc, nm or orig)
-    else:
-        text = genv.read(rc) or ""
-        if RESOLV_MARK in text:
-            return ("resolv.conf still points at guard's DNS and nothing was recorded to put "
-                    f"back; write the network's DNS into {rc} by hand")
-        return None
-    _rm(w.resolv_link)
-    _rm(w.resolv_orig)
-    return None
-
-
 # ---------- on and off ----------
 
-def ensure_units(ctx, p):
-    """Install the DNS and DoH units; True when one of them changed."""
-    w = Where(ctx.paths)
-    plat = ctx.platform
-    a = plat.install_unit(units.DNS, units.dns(w.file(dnsmasq.MAIN), p.dns_user or "nobody"))
-    b = plat.install_unit(units.DOH, units.doh(w.file(doh.FILE),
-                                               _user_or("_dnscrypt-proxy", "nobody")))
-    return a or b
-
-
 def activate(ctx, policy, files, plan, boot=False):
-    """Load the rules, swap the DNS files, restart a DNS service only when its file changed
-    (or it is down), point resolv.conf at it and mark guard as on. Returns warnings. The
-    caller has checked the files."""
+    """Load the rules, swap the DNS files, start the DNS service (or give it the changed files),
+    point the system at it and mark guard as on. Returns warnings. The caller has checked the
+    files."""
     w = Where(ctx.paths)
-    plat = ctx.platform
+    system = ctx.platform.guard()
     os.makedirs(w.dir, mode=0o755, exist_ok=True)
-    record_resolv(ctx.paths)
-    nft_new = w.file(guard.NFT_FILE) + ".new"
-    write_atomic(nft_new, files[guard.NFT_FILE], 0o600)
-    if not plat.firewall_apply(nft_new):
-        _rm(nft_new)
-        raise GuardError("nft did not load the rules")
-    os.replace(nft_new, w.file(guard.NFT_FILE))
+    system.remember(w)
+    rules, *others = system.files
+    new = w.file(rules) + ".new"
+    write_atomic(new, files[rules], 0o600)
+    try:
+        system.load_rules(new, boot)
+    except Exception:
+        _rm(new)
+        raise
+    os.replace(new, w.file(rules))
     changed = set()
-    for name in (dnsmasq.MAIN, dnsmasq.LISTS, doh.FILE):
+    for name in others:
         path = w.file(name)
         if genv.read(path) != files[name]:
-            write_atomic(path, files[name], 0o644)
+            write_atomic(path, files[name], _mode_of(system, name))
             changed.add(name)
-    unit_changed = ensure_units(ctx, plan)
-    if unit_changed or doh.FILE in changed or not plat.is_active(units.DOH):
-        plat.service("reset-failed", units.DOH)
-        plat.service("restart", units.DOH, no_block=boot)
-    if unit_changed or changed & {dnsmasq.MAIN, dnsmasq.LISTS} or not plat.is_active(units.DNS):
-        plat.service("reset-failed", units.DNS)
-        plat.service("restart", units.DNS, no_block=boot)
-    write_resolv(ctx.paths, plan)
+    system.start_dns(w, plan, changed, boot)
+    system.watch(_boot_cmd(ctx.paths), watched(ctx, policy))
     os.makedirs(os.path.dirname(w.applied), exist_ok=True)
     _write_json(w.applied, {"policy": policy, "digest": gplan.digest(policy) if policy else None,
                             "at": int(time.time())})
     warnings = []
     if not boot:
         for _ in range(int(getattr(ctx, "wait_seconds", 10) * 4) or 1):
-            if plat.is_active(units.DNS):
+            if system.dns_ready(w):
                 break
             time.sleep(0.25)
         else:
-            warnings.append("guard's DNS did not start (journalctl -u proxyctl-dns)")
+            warnings.append(f"guard's DNS did not start ({system.dns_hint})")
     return warnings
-
 
 def deactivate(ctx):
     """Guard off, whatever state the files are in. Every step runs; returns problems."""
     w = Where(ctx.paths)
     plat = ctx.platform
+    system = ctx.platform.guard()
     problems = []
 
     def step(what, fn):
@@ -356,11 +203,10 @@ def deactivate(ctx):
 
     step("could not stop the trial's timer", lambda: plat.timer_stop(units.REVERT))
     step("could not remove the trial marker", lambda: _rm(w.trial))
-    step("could not remove the firewall table (nft delete table inet proxyctl)",
-         lambda: plat.firewall_remove(gplan.TABLE))
-    step("could not put resolv.conf back", lambda: restore_resolv(ctx.paths))
-    step("could not stop proxyctl-dns", lambda: plat.service("stop", units.DNS) or None)
-    step("could not stop proxyctl-doh", lambda: plat.service("stop", units.DOH) or None)
+    step(f"could not remove the firewall rules ({system.rules_hint})", system.remove_rules)
+    step("could not put the network's DNS back", lambda: system.give_back(w))
+    for what, fn in system.stop_dns(w):
+        step(what, fn)
     step("could not remove the on marker", lambda: _rm(w.applied))
     return problems
 
@@ -369,11 +215,19 @@ def save_kept(ctx, policy, files):
     """Make what is applied now the kept rules: kept.json, last-good/, boot mode on."""
     w = Where(ctx.paths)
     _write_json(w.kept, policy)
-    for name in FILES:
-        write_atomic(os.path.join(w.last_good, name), files[name],
-                     0o600 if name == guard.NFT_FILE else 0o644)
+    _save_last_good(ctx, w, files)
     write_atomic(w.mode, "on\n")
     install_boot_units(ctx, policy)
+
+
+def _mode_of(system, name):
+    return 0o600 if name in system.private else 0o644
+
+
+def _save_last_good(ctx, w, files):
+    system = ctx.platform.guard()
+    for name in system.files:
+        write_atomic(os.path.join(w.last_good, name), files[name], _mode_of(system, name))
 
 
 def _boot_cmd(paths):
@@ -381,23 +235,27 @@ def _boot_cmd(paths):
 
 
 def install_boot_units(ctx, policy):
-    plat = ctx.platform
+    plat, system = ctx.platform, ctx.platform.guard()
     cmd = _boot_cmd(ctx.paths)
-    plat.install_unit(units.BOOT, units.boot(cmd))
+    plat.install_unit(units.BOOT, system.boot_unit(cmd))
     if not plat.is_enabled(units.BOOT):
         plat.service("enable", units.BOOT)
     _rm(Where(ctx.paths).trial_boot)     # the boot unit is here to stay now
+    system.keep_at_boot(cmd, watched(ctx, policy))
+
+
+def watched(ctx, policy):
+    """The files that change what the rules must say."""
+    try:
+        gplan.check_policy(policy)
+    except gplan.PlanError:
+        return []        # the last kept files run as they are; nothing would render them again
     watch = list(policy.get("external_configs") or [])
     if ctx.settings.managed:
         watch.append(ctx.paths.core_config)
     for source, _cat in gplan.geosite_needed(policy):
         watch.append(os.path.join(ctx.paths.geo, geo.file_name("geosite", source)))
-    watch = list(dict.fromkeys(watch))
-    plat.install_unit(units.REFRESH, units.refresh(cmd))
-    plat.install_unit(units.REFRESH_PATH, units.refresh_path(watch))
-    if watch:
-        plat.service("enable", units.REFRESH_PATH)
-        plat.service("restart", units.REFRESH_PATH)
+    return list(dict.fromkeys(watch))
 
 
 def _end_trial(ctx, w):
@@ -409,14 +267,15 @@ def _boot_unit_for_trial(ctx, w):
     """Before a trial changes anything: the boot unit must run at the next boot, or a reboot
     during the trial leaves resolv.conf pointing at a DNS service that no longer runs. When it
     is not enabled, enable it for this trial only (marked by trial-boot). Raises GuardError."""
-    plat = ctx.platform
-    if plat.is_enabled(units.BOOT) and not os.path.exists(w.trial_boot):
+    plat, system = ctx.platform, ctx.platform.guard()
+    if system.boot_undoes or \
+            (plat.is_enabled(units.BOOT) and not os.path.exists(w.trial_boot)):
         return
     os.makedirs(w.dir, mode=0o755, exist_ok=True)
     write_atomic(w.trial_boot, "the boot unit is enabled only for a trial; at boot guard turns "
                  "off and the unit is disabled again\n")
     try:
-        plat.install_unit(units.BOOT, units.boot(_boot_cmd(ctx.paths)))
+        plat.install_unit(units.BOOT, system.boot_unit(_boot_cmd(ctx.paths)))
         ok = plat.service("enable", units.BOOT)
     except Exception:   # noqa: BLE001 - reported below
         ok = False
@@ -440,6 +299,7 @@ def _drop_trial_boot(ctx, w):
 def turn_on(ctx, policy, state, no_trial=False, seconds=None):
     """`guard on`: directly when these guard settings were kept before (or --no-trial),
     otherwise as a trial. Returns (lines, warnings)."""
+    ctx.platform.guard().create_users()
     p, files = prepare(ctx, policy, state)
     k = kept(ctx.paths)
     if not no_trial and (k is None or settings_digest(k) != settings_digest(policy)):
@@ -459,6 +319,8 @@ def start_trial(ctx, policy, state, seconds, prepared=None):
     """`guard try`: arm the revert timer, then turn the rules on. Returns (lines, warnings)."""
     if not 10 <= int(seconds) <= 86400:
         raise GuardError("a trial lasts 10 to 86400 seconds")
+    if not prepared:
+        ctx.platform.guard().create_users()
     p, files = prepared or prepare(ctx, policy, state)
     check_files(ctx, files)
     with locked(ctx.paths) as w:
@@ -475,8 +337,8 @@ def start_trial(ctx, policy, state, seconds, prepared=None):
             else:
                 _rm(w.trial)
                 _drop_trial_boot(ctx, w)
-            raise GuardError("could not start the revert timer (systemd-run), so guard was not "
-                             "changed")
+            raise GuardError("could not start the revert timer ("
+                             f"{ctx.platform.guard().revert_timer}), so guard was not changed")
         try:
             warnings = activate(ctx, policy, files, p)
         except Exception as e:
@@ -492,7 +354,7 @@ def keep(ctx):
         if not a:
             raise GuardError("guard is not on (proxyctl guard try)")
         files = {}
-        for name in FILES:
+        for name in ctx.platform.guard().files:
             files[name] = genv.read(w.file(name))
             if files[name] is None:
                 raise GuardError(f"{name} is missing; run proxyctl guard try again")
@@ -523,12 +385,11 @@ def _restore_kept(ctx, boot=False):
             why = str(e) if isinstance(e, (GuardError, gplan.PlanError)) else type(e).__name__
             ctx.say(f"proxyctl guard: the kept rules could not be rendered ({why}); trying the "
                     "last kept files")
-    files = read_last_good(ctx.paths)
+    files = read_last_good(ctx)
     if files is not None:
         try:
             check_files(ctx, files)
-            p = gplan.GuardPlan(kill_switch="?", dns_user=_user_or("dnsmasq", "nobody"),
-                                listen6="listen-address=::1" in files[dnsmasq.MAIN])
+            p = ctx.platform.guard().plan_of(files)
             activate(ctx, k, files, p, boot=boot)
             return "the last kept files are on"
         except Exception as e:   # noqa: BLE001
@@ -601,7 +462,7 @@ def refresh(ctx, state):
     with locked(ctx.paths) as w:
         a = applied(ctx.paths)
         if not a:
-            pass_through_resolv(ctx.paths)
+            ctx.platform.guard().while_off(w)
             return ["guard is off; nothing to refresh"], []
         policy = a.get("policy")
         if policy is None:
@@ -610,9 +471,7 @@ def refresh(ctx, state):
         check_files(ctx, files)
         warnings = activate(ctx, policy, files, p)
         if trial(ctx.paths) is None and kept(ctx.paths) is not None:
-            for name in FILES:
-                write_atomic(os.path.join(w.last_good, name), files[name],
-                             0o600 if name == guard.NFT_FILE else 0o644)
+            _save_last_good(ctx, w, files)
     return ["guard refreshed"], p.notes + warnings
 
 
@@ -637,46 +496,24 @@ def apply_rules(ctx, state, check_only=False):
     return ["guard: applied"] + [f"note: {n}" for n in p.notes + warnings]
 
 
-def pass_through_resolv(paths):
-    """While guard is off and NetworkManager was told to leave resolv.conf alone (guard setup),
-    hand NetworkManager's current DNS on, as it would itself."""
-    if not (read_json(Where(paths).setup) or {}).get("nm"):
-        return
-    nm = genv.read(paths.under(NM_RESOLV))
-    if nm and genv.read(paths.resolv_conf) != nm and not os.path.islink(paths.resolv_conf):
-        _put_file(paths.resolv_conf, nm)
-
-
 # ---------- status ----------
-
-def kill_set_size(platform):
-    n = 0
-    for s in ("kill4", "kill6"):
-        rc, out = platform.run(["nft", "-j", "list", "set", "inet", gplan.TABLE, s])
-        if rc != 0:
-            return None
-        try:
-            for item in json.loads(out).get("nftables", []):
-                n += len((item.get("set") or {}).get("elem") or [])
-        except ValueError:
-            return None
-    return n
-
 
 def status(ctx, current_policy=None):
     a = applied(ctx.paths)
     t = trial(ctx.paths)
     k = kept(ctx.paths)
-    plat = ctx.platform
+    plat, system = ctx.platform, ctx.platform.guard()
+    dns, doh = system.dns_state() if a else (None, None)
     info = {
         "on": bool(a),
         "trial": None,
         "boot": boot_mode(ctx.paths),
         "kept": k is not None,
         "kill_switch": ((a or {}).get("policy") or k or current_policy or {}).get("kill_switch"),
-        "dns": plat.is_active(units.DNS) if a else None,
-        "doh": plat.is_active(units.DOH) if a else None,
-        "kill_set": kill_set_size(plat) if a else None,
+        "dns": dns,
+        "doh": doh,
+        "rules_loaded": system.rules_loaded() if a else None,
+        "kill_set": system.kill_set_size() if a else None,
         "settings_changed": False,
     }
     if t:

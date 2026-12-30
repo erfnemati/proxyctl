@@ -30,7 +30,7 @@ jobs:
       - run: pipx run ruff check src tests tools
       - run: python3 tools/check_public.py
       - run: python3 tools/gen_docs.py --check
-      - run: shellcheck install-macos.sh packaging/macos/uninstall.sh packaging/macos/proxyctl
+      - run: shellcheck install-macos.sh packaging/macos/uninstall.sh packaging/macos/proxyctl packaging/macos/guard-off.sh
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     strategy:

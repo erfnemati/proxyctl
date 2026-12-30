@@ -278,6 +278,12 @@ class Platform(ABC):
 
     # ----- guard hooks -----
 
+    def guard(self):
+        """The GuardSystem for this system: the firewall, the DNS service and the system's DNS
+        settings."""
+        from proxyctl.guard.linux import LinuxGuard
+        return LinuxGuard(self)
+
     @abstractmethod
     def firewall_check(self, ruleset_path):
         """True if the firewall accepts the ruleset file (nothing is changed)."""

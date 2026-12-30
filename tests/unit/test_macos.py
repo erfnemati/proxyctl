@@ -19,6 +19,7 @@ from proxyctl.platform import Paths, PlatformError, macos, macos_prefs
 from proxyctl.store import Store
 from proxyctl.tools.base import OFF, ON, STALE, ToolError
 from proxyctl.tools.system_proxy import exceptions
+from tests.unit import fake_pf as pf_module
 
 CORE = "proxyctl-core.service"
 OURS = {"HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": 10808}
@@ -36,6 +37,10 @@ class FakeMac(macos.MacPlatform):
         self.nets = {}              # what proxy_services() answers
         self.up = True              # the proxy port answers
         self.answers = {"xcode-select": (0, ""), "visudo": (0, "")}
+        self.pf = pf_module.FakePf()
+        self.dns = ["192.0.2.1"]    # the network's DNS servers
+        self.port_53 = True         # free
+        self.left = None            # what dns_back() says
 
     def owns_units(self):
         return True
@@ -50,6 +55,10 @@ class FakeMac(macos.MacPlatform):
         self.calls.append(tuple(cmd))
         if cmd[0] == "launchctl":
             return self.launchctl(*cmd[1:])
+        if "pfctl" in cmd[-1] or cmd[0] == "pfctl":
+            return self.pf.run(cmd)
+        if cmd[0] == "scutil":
+            return self.answers.get("scutil", (0, ""))
         if cmd[0] == "git":
             return self.git_config(cmd[3], *cmd[4:])
         return self.answers.get(cmd[0], (127, ""))
@@ -59,7 +68,9 @@ class FakeMac(macos.MacPlatform):
         if action == "bootstrap":
             if job in self.jobs or job in self.off:
                 return 5, ""
-            self.jobs[job] = job == "proxyctl.core"
+            self.jobs[job] = job in ("proxyctl.core", "proxyctl.dns", "proxyctl.guard-revert")
+            if job == "proxyctl.dns":
+                self.dns_runs()
         elif action == "bootout":
             return (0, "") if self.jobs.pop(job, None) is not None else (3, "")
         elif action == "print":
@@ -70,7 +81,28 @@ class FakeMac(macos.MacPlatform):
             return 0, "".join(f'\t"{j}" => disabled\n' for j in self.off)
         elif action == "enable":
             self.off.discard(job)
+        elif action == "kill":
+            self.dns_runs()
         return 0, ""
+
+    def dns_runs(self):
+        """The DNS job took its config, as its record says."""
+        from proxyctl.guard import macos as mac_guard
+        with open(os.path.join(self.paths.guard, "dns.json")) as f:
+            loaded = mac_guard._digest(f.read())
+        with open(mac_guard.record_path(self.paths), "w") as f:
+            json.dump({"keys": {}, "loaded": loaded}, f)
+
+    def network_dns(self):
+        return list(self.dns)
+
+    def dns_back(self, path):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+        return self.left
+
+    def dns_port_free(self):
+        return self.port_53
 
     def git_config(self, file, *args):
         if args[0] == "--get":
@@ -232,42 +264,15 @@ tcp4       0      0  192.0.2.7.50000        198.51.100.9.443       ESTABLISHED
 
 
 class NotHereTest(Base):
-    def test_guard_and_others_change_nothing(self):
-        for argv in (["guard", "on"], ["guard", "try"], ["guard", "status"], ["guard", "off"],
-                     ["guard", "kill", "add", "example.org"], ["dns", "list"],
-                     ["dns", "add", "example.org", "--via", "network"]):
-            rc, out = self.cli(*argv)
-            self.assertEqual(rc, 1, argv)
-            self.assertIn("not available on macOS yet; nothing was changed", out)
+    def test_others_change_nothing(self):
         for argv in (["migrate", "plan"], ["bundle", "create", "x.tar"],
-                     ["source", "add", "v2rayn", "--sync"], ["tools", "on", "apt"]):
+                     ["source", "add", "v2rayn", "--sync"], ["tools", "on", "apt"],
+                     ["guard", "wrap", "v2rayn", "--user", "alice"]):
             self.assertEqual(self.cli(*argv)[0], 1, argv)
         self.assertEqual((self.files(), self.plat.calls), ([], []))
 
-    def test_guard_methods_raise(self):
-        for fn, args in (("firewall_apply", ("x",)), ("timer_start", ("x", 1, []))):
-            with self.assertRaises(PlatformError):
-                getattr(self.plat, fn)(*args)
-
-    def test_presets_without_dns_and_kill(self):
-        from proxyctl import presets
-        from proxyctl.cli import admin
-        from proxyctl.model import DnsRule, Route
-        said = []
-        out = mock.Mock(say=lambda *lines: said.extend(lines))
-        preset = presets.Preset("x", "", routes=[Route(["domain:example.org"], "direct")],
-                                dns=[DnsRule(["domain:example.org"], "network")],
-                                kill=["domain:example.net"])
+    def test_linux_tools(self):
         self.ctx.store.save(State())
-        admin.apply_preset(self.ctx, out, preset)
-        state = self.ctx.store.load()
-        self.assertEqual((len(state.routes), state.dns, state.kill), (1, [], []))
-        self.assertIn("left out", said[0])
-
-    def test_doctor_skips_guard_and_linux_tools(self):
-        self.ctx.store.save(State())
-        rc, out = self.cli("doctor", "--guard")
-        self.assertIn("skip  guard", out)
         self.assertEqual([r["name"] for r in json.loads(self.cli("tools", "list", "--json")[1])],
                          list(tools.names("macos")))
         self.assertNotIn("apt", tools.names("macos"))
@@ -361,7 +366,7 @@ class SystemProxyTest(Base):
         self.tool().on()
         lines = package.remove(self.ctx)
         self.assertEqual(self.plat.nets, self.before)
-        self.assertFalse([x for x in lines if "guard" in x or "apt" in x], lines)
+        self.assertFalse([x for x in lines if "guard off" in x or "apt" in x], lines)
 
     def test_exceptions(self):
         self.assertEqual(exceptions("localhost,::1,.lan,10.0.0.0/8,example.org"),

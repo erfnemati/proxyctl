@@ -194,7 +194,7 @@ def ipv6_lo():
                for line in text.splitlines() if line.split())
 
 
-def _uid(name):
+def uid_of(name):
     try:
         return pwd.getpwnam(name).pw_uid
     except KeyError:
@@ -205,15 +205,9 @@ def gather(paths, platform, policy, state=None):
     """An Env for a policy. `state` gives the managed connections' server names (None when
     state.json cannot be read, for example at boot with a broken file)."""
     env = Env()
-    nm = has_nm(platform)
-    if policy["dns"]["network_servers"] == "auto":
-        env.network_servers = nm_network_dns(platform) if nm else []
-        if not env.network_servers:
-            env.network_servers = file_network_dns(paths)
-    if nm:
-        env.active_connections = active_connections(platform)
+    platform.guard().machine(env, paths, policy)
     for u in policy["allow_users"]:
-        uid = _uid(u)
+        uid = uid_of(u)
         if uid is not None:
             env.uids[u] = uid
     for g in policy["allow_groups"]:
@@ -221,14 +215,6 @@ def gather(paths, platform, policy, state=None):
             env.gids[g] = grp.getgrnam(g).gr_gid
         except KeyError:
             pass
-    for user in ("dnsmasq", "nobody"):
-        if _uid(user) is not None:
-            env.dns_user, env.dns_uid = user, _uid(user)
-            break
-    else:
-        env.dns_user, env.dns_uid = None, None
-    env.ntp_uids = [uid for uid in map(_uid, NTP_USERS) if uid is not None]
-    env.ntp_root = _uid(NTP_ROOT) is not None
     names = state_server_names(state)
     for path in policy["external_configs"]:
         text = read(path)
@@ -247,5 +233,4 @@ def gather(paths, platform, policy, state=None):
             env.geosite[(source, cat)] = geo.geosite_domains(path, cat)
         except geo.GeoError:
             pass
-    env.ipv6_lo = ipv6_lo()
     return env

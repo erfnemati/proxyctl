@@ -529,7 +529,7 @@ def _write_config(ctx, r, p):
     w = gapply.Where(ctx.paths)
     _note_dir(r, ctx.paths.core_dir, ["config.json", "config.json.prev"])
     _note_dir(r, ctx.paths.geo, ["geoip.dat", "geosite.dat"])
-    _note_dir(r, w.dir, list(gapply.FILES) + ["kept.json", "mode", "last-good",
+    _note_dir(r, w.dir, list(ctx.platform.guard().files) + ["kept.json", "mode", "last-good",
                                              "resolv.conf.orig", "resolv.conf.link",
                                              "setup.json", ".check"])
     home = ctx.core.home

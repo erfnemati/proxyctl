@@ -6,10 +6,9 @@ import traceback
 from proxyctl import match, pipeline
 from proxyctl.cli.common import Fail, add_parser, load_state, need_root, wrap
 from proxyctl.guard import apply as gapply
-from proxyctl.guard import checks, render_files
+from proxyctl.guard import checks
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
-from proxyctl.guard import setup as gsetup
 from proxyctl.guard import wrap as gwrap
 from proxyctl.model import DnsRule
 from proxyctl.store import StoreError
@@ -46,7 +45,7 @@ def _notes(out, notes):
 
 def cmd_render(ctx, args, out):
     _, p = current_plan(ctx)
-    files = render_files(p, ctx.paths.guard)
+    files = ctx.platform.guard().render(p, ctx.paths.guard)
     if args.to:
         os.makedirs(args.to, exist_ok=True)
         for name, text in files.items():
@@ -91,9 +90,13 @@ def cmd_status(ctx, args, out):
         out.say("kill switch: all (only the proxy may reach the internet)")
     if info["on"]:
         n = info["kill_set"]
-        out.say(f"DNS: {'running' if info['dns'] else out.red('NOT running')}, DoH "
-                f"{'running' if info['doh'] else out.red('NOT running')}; kill-set addresses "
-                f"so far: {'?' if n is None else n}")
+        doh = "" if info["doh"] is None else \
+            f", DoH {'running' if info['doh'] else out.red('NOT running')}"
+        out.say(f"DNS: {'running' if info['dns'] else out.red('NOT running')}{doh}; kill-set "
+                f"addresses so far: {'?' if n is None else n}")
+        if info["rules_loaded"] is False:
+            out.say(out.red("warning: the firewall does not have guard's rules; load them again "
+                            "with: proxyctl guard refresh"))
     if info["settings_changed"]:
         out.say("note: the guard settings in config.toml changed since guard was turned on; "
                 "try them with: proxyctl guard try")
@@ -167,6 +170,15 @@ def cmd_boot(ctx, args, out):
                    + ("; " + "; ".join(problems) if problems else "")) from None
 
 
+def cmd_serve_dns(ctx, args, out):
+    system = ctx.platform.guard()
+    if not hasattr(system, "serve_dns"):
+        raise Fail("guard has no DNS service of its own on this system")
+    status = system.serve_dns()
+    if status:
+        raise Fail("guard's DNS ended")
+
+
 def cmd_refresh(ctx, args, out):
     need_root(ctx)
     lines, warnings = gapply.refresh(ctx, _state_or_none(ctx))
@@ -204,17 +216,20 @@ def cmd_setup(ctx, args, out):
     need_root(ctx)
     _need_config(ctx)
     policy, _ = current_plan(ctx)
-    for line in gsetup.setup(ctx, policy):
+    for line in ctx.platform.guard().setup(ctx, policy):
         out.say(line)
 
 
 def cmd_teardown(ctx, args, out):
     need_root(ctx)
-    for line in gsetup.teardown(ctx):
+    for line in ctx.platform.guard().teardown(ctx):
         out.say(line)
 
 
 def cmd_wrap(ctx, args, out):
+    if not ctx.platform.guard().can_wrap:
+        raise Fail("guard wrap is not available on this system: a program cannot be started under "
+                   "another group here, so let only the core out")
     need_root(ctx)
     _need_config(ctx)
     for line in gwrap.wrap(ctx, args.user, args.exec):
@@ -402,6 +417,9 @@ def register(sp):
     p.set_defaults(fn=cmd_render)
     add_parser(gsp, "boot", "what the boot unit runs: the kept rules, or nothing"
                ).set_defaults(fn=cmd_boot, lenient=True)
+    # Only for launchd on macOS; without help= it is listed nowhere.
+    p = gsp.add_parser("serve-dns", description="Guard's DNS service on macOS. Not for people.")
+    p.set_defaults(fn=cmd_serve_dns, lenient=True)
     add_parser(gsp, "setup", "system hooks: NetworkManager, WireGuard marks, DHCP clients, "
                "the boot unit").set_defaults(fn=cmd_setup)
     add_parser(gsp, "teardown", "remove what setup installed (guard must be off)"
