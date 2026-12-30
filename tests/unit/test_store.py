@@ -23,6 +23,7 @@ class StoreTest(unittest.TestCase):
     def test_missing_is_empty(self):
         self.assertEqual(Store(self.path).load(), State())
 
+    @unittest.skipIf(os.name == "nt", "Linux file modes and paths")
     def test_save_load_mode(self):
         st = Store(self.path)
         s = State.from_dict(load_fixture("state-v1.json"))

@@ -181,6 +181,7 @@ class RenderTest(unittest.TestCase):
         self.assertEqual([i["port"] for i in cfg["inbounds"]], [20001, 20002])
         self.assertEqual(cfg["routing"]["rules"][1]["outboundTag"], "c-NL-reality")
 
+    @unittest.skipIf(os.name == "nt", "Linux file modes and paths")
     def test_unit_and_paths(self):
         core = cores.get("xray", Paths("/"))
         unit = core.unit(settings.Settings())

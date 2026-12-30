@@ -31,6 +31,9 @@ from proxyctl.platform.no_systemd import HourlyUpdates, log_since
 CORE = "proxyctl-core"
 SYSTEM = "LocalSystem"
 UPDATE = "proxyctl-update.timer"
+# Access lists in Windows's text form: full rights for Windows itself and the administrators.
+OWNER, ADMINS_ONLY = "O:BA", "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+READ, MODIFY = "0x1200a9", "0x1301bf"
 V2RAYN = os.path.join("guiConfigs", "guiNDB.db")
 NOT_HERE = {
     "migrate": "migrate moves an older Linux setup to proxyctl; there is nothing for it on Windows",
@@ -157,15 +160,18 @@ class WindowsPlatform(HourlyUpdates, Platform):
             if os.path.lexists(d) and (os.path.islink(d) or os.path.isjunction(d)):
                 raise PlatformError(f"{d} is a link to another folder; remove it first")
         os.makedirs(p.data, exist_ok=True)
-        self._icacls(p.data, "/setowner", "*" + api.ADMINS_SID, "/T", "/C")
-        self._icacls(p.data, "/inheritance:r", "/grant:r",
-                     f"*{api.SYSTEM_SID}:(OI)(CI)F", f"*{api.ADMINS_SID}:(OI)(CI)F")
-        core = "*" + api.service_sid(CORE)
-        for path, rights in ((os.path.join(p.lib, "cores"), "RX"), (p.geo, "RX"),
-                             (p.core_dir, "RX"), (p.units, "RX"),
-                             (os.path.join(p.logs, "core"), "M")):
+        if api.access(p.data) != OWNER + "D:PAI" + ADMINS_ONLY:
+            # New, or somebody else made it: nothing in it keeps an owner or rights of its own.
+            self._icacls(p.data, "/setowner", "*" + api.ADMINS_SID, "/T", "/C")
+            api.set_access(p.data, ADMINS_ONLY, closed=True)
+            for name in os.listdir(p.data):
+                self._icacls(os.path.join(p.data, name), "/reset", "/T", "/C")
+        core = api.service_sid(CORE)
+        for path, rights in ((os.path.join(p.lib, "cores"), READ), (p.geo, READ),
+                             (p.core_dir, READ), (p.units, READ),
+                             (os.path.join(p.logs, "core"), MODIFY)):
             os.makedirs(path, exist_ok=True)
-            self._icacls(path, "/grant:r", f"{core}:(OI)(CI){rights}")
+            api.set_access(path, f"(A;OICI;{rights};;;{core})")
         for d in (p.run, p.guard):
             os.makedirs(d, exist_ok=True)
 
@@ -179,18 +185,12 @@ class WindowsPlatform(HourlyUpdates, Platform):
         """The folder's access list must name nobody but administrators, Windows and the core."""
         if not self.owns_units():
             return []
-        rc, out = self.run([os.path.join(api.system_dir(), "WindowsPowerShell", "v1.0",
-                                         "powershell.exe"), "-NoProfile", "-NonInteractive",
-                            "-Command", "(Get-Acl -LiteralPath $args[0]).Access | ForEach-Object "
-                            "{ $_.IdentityReference.Translate("
-                            "[Security.Principal.SecurityIdentifier]).Value }".replace(
-                                "$args[0]", "'" + self.paths.data.replace("'", "''") + "'")])
-        who = set(out.split())
-        if rc != 0 or not who:
-            return [f"the access rights of {self.paths.data} cannot be read"]
-        if who - {api.SYSTEM_SID, api.ADMINS_SID}:
-            return [f"others may read {self.paths.data} (run: proxyctl init)"]
-        return []
+        try:
+            if api.access(self.paths.data) == OWNER + "D:PAI" + ADMINS_ONLY:
+                return []
+        except PlatformError as e:
+            return [str(e)]
+        return [f"others may get into {self.paths.data} (run: proxyctl init)"]
 
     # ----- commands -----
 

@@ -46,7 +46,7 @@ jobs:
         # The others test parts that only Linux has (nft, migrate, the .deb).
         run: |
           python -X utf8 -m unittest $(printf 'tests.unit.test_%s ' links geo model match net \
-            routing settings store subscriptions v2rayn xray pipeline doctor platform)
+            routing settings store subscriptions v2rayn xray pipeline doctor platform windows)
         env:
           PYTHONPATH: src
       - name: get Xray

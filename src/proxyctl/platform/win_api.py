@@ -153,6 +153,46 @@ def desktop_user():
     return os.path.basename(home), sid, home
 
 
+# ---------- access lists ----------
+
+def access(path):
+    """Owner and access list of a file or folder, in Windows's text form (SDDL)."""
+    found, text = PTR(), w.LPWSTR()
+    code = fn("advapi32", "GetNamedSecurityInfoW", w.DWORD, w.LPCWSTR, ctypes.c_int, w.DWORD, PTR,
+              PTR, PTR, PTR, PTR)(path, 1, 1 | 4, None, None, None, None, ctypes.byref(found))
+    if code != 0:
+        raise failed(f"the access rights of {path} cannot be read", code)
+    free = fn("kernel32", "LocalFree", PTR, PTR)
+    try:
+        if not fn("advapi32", "ConvertSecurityDescriptorToStringSecurityDescriptorW", w.BOOL, PTR,
+                  w.DWORD, w.DWORD, PTR, PTR)(found, 1, 1 | 4, ctypes.byref(text), None):
+            raise failed(f"the access rights of {path} cannot be read")
+        out = text.value
+        free(text)
+        return out
+    finally:
+        free(found)
+
+
+def set_access(path, entries, closed=False):
+    """Give a file or folder, and what is in it, these entries (SDDL). `closed` takes nothing
+    over from the folder above; otherwise the entries come on top of that."""
+    found, there, dacl, default = PTR(), w.BOOL(), PTR(), w.BOOL()
+    if not fn("advapi32", "ConvertStringSecurityDescriptorToSecurityDescriptorW", w.BOOL,
+              w.LPCWSTR, w.DWORD, PTR, PTR)("D:" + entries, 1, ctypes.byref(found), None):
+        raise failed(f"the access rights of {path} could not be made")
+    try:
+        fn("advapi32", "GetSecurityDescriptorDacl", w.BOOL, PTR, PTR, PTR, PTR)(
+            found, ctypes.byref(there), ctypes.byref(dacl), ctypes.byref(default))
+        what = 4 | (0x80000000 if closed else 0x20000000)
+        code = fn("advapi32", "SetNamedSecurityInfoW", w.DWORD, w.LPCWSTR, ctypes.c_int, w.DWORD,
+                  PTR, PTR, PTR, PTR)(path, 1, what, None, None, dacl, None)
+        if code != 0:
+            raise failed(f"the access rights of {path} could not be set", code)
+    finally:
+        fn("kernel32", "LocalFree", PTR, PTR)(found)
+
+
 # ---------- registry ----------
 
 def read_value(root, path, name):
