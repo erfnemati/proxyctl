@@ -3,7 +3,7 @@
 name: macos
 on:
   push:
-    branches: [macos, windows]
+    branches: [macos]
     paths: &paths
       - "src/**"
       - "packaging/macos/**"

@@ -5,7 +5,7 @@ updates, the system proxy, the settings for the terminal, git and ssh, v2rayN's 
 kill switch with split DNS (`guard`).
 
 This is a test version, on the branch `windows`. There is no release of it. It is tested on GitHub's
-Windows Server 2025 machines (Intel) against a test server. To try it on your own PC and report back,
+Windows Server 2025 machines (Intel and AMD) against a test server. To try it on your own PC and report back,
 see [Please test](#please-test).
 
 ## What you need
