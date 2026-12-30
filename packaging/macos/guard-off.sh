@@ -13,10 +13,8 @@ run=/var/run/proxyctl
 lib=/var/lib/proxyctl/guard
 anchor=com.apple/proxyctl
 
-# pf forgets the anchor when rules are flushed and no table is left, hence the second time.
-for what in rules Tables rules; do
-    pfctl -q -a $anchor -F $what 2>/dev/null
-done
+pfctl -q -a $anchor -F rules 2>/dev/null
+pfctl -q -a $anchor -F Tables 2>/dev/null
 if [ -f $run/guard-pf-token ]; then
     pfctl -q -X "$(cat $run/guard-pf-token)" 2>/dev/null
 fi

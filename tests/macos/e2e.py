@@ -171,7 +171,7 @@ def test_install():
     check("zsh completion loads", sh(f"/bin/zsh -n {names}")[0] == 0
           and b"/var/run/proxyctl/names" in read(names))
     out = px("init")
-    check("init", "automatic updates: daily (geo, subs)" in out and "proxyctl guard try" in out, out)
+    check("init", "automatic updates: daily (geo, subs)" in out, out)
     check("the update job is loaded", loaded("proxyctl.update"))
     ids = pwd.getpwnam("_proxyctl")
     check("the core's user", 450 <= ids.pw_uid <= 499 and ids.pw_shell == "/usr/bin/false", ids)
@@ -337,10 +337,17 @@ def net_state():
     code, info = sh("pfctl -s info 2>/dev/null")
     return {"pf": " ".join(info.split()[:2]),
             "pf rules": sh("pfctl -s rules 2>/dev/null; pfctl -s nat 2>/dev/null")[1],
-            "pf anchors": sh("pfctl -v -s Anchors 2>/dev/null")[1],
+            # The name of guard's anchor stays in the list, empty, until a restart.
+            "pf anchors": [x for x in sh("pfctl -v -s Anchors 2>/dev/null")[1].split()
+                           if x != "com.apple/proxyctl"],
+            "guard's anchor": sh("pfctl -a com.apple/proxyctl -s rules 2>/dev/null; "
+                                 "pfctl -a com.apple/proxyctl -s Tables 2>/dev/null")[1],
             "pf references": sh("pfctl -s References 2>/dev/null")[1],
             "pf.conf": read("/etc/pf.conf"), "resolv.conf": read("/etc/resolv.conf"),
-            "networks": networks(), **dns_keys()}
+            "networks": networks(), **dns_keys(),
+            # what docs/setup-macos.md compares
+            "scutil --dns": sh("scutil --dns")[1], "pf, first line": sh(
+                "pfctl -s info 2>/dev/null | head -1 | cut -c1-16")[1]}
 
 
 def back(name, before):

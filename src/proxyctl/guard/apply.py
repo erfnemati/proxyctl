@@ -42,7 +42,6 @@ from proxyctl.guard import units
 from proxyctl.guard.system import GuardError, Where, read_json
 from proxyctl.store import StoreError
 
-
 # ---------- where things are ----------
 
 def _write_json(path, data, mode=0o600):

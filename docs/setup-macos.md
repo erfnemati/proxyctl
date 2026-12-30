@@ -100,7 +100,8 @@ What it does on a Mac:
 
 - The rules are in a pf anchor of their own, `com.apple/proxyctl`, which macOS's standard rules
   already call. `/etc/pf.conf` and other rules are never changed. If your main pf rules do not have
-  the line `anchor "com.apple/*"`, guard refuses to start.
+  the line `anchor "com.apple/*"`, guard refuses to start. After guard is off, `pfctl -s Anchors -v`
+  lists the anchor's name until the next restart. It is empty then.
 - A small DNS server, part of proxyctl, answers on `127.0.0.1` port 53. If another program uses that
   port (dnsmasq, for example), guard refuses to start.
 - The system's DNS setting is changed only in memory. System Settings keeps showing your own DNS
@@ -184,8 +185,7 @@ Takes about 30 minutes. Before you start, note your proxy, DNS and pf settings, 
 
     scutil --proxy > ~/proxy-before.txt
     scutil --dns > ~/dns-before.txt
-    sudo pfctl -s info 2>/dev/null | head -1 > ~/pf-before.txt
-    sudo pfctl -s rules 2>/dev/null >> ~/pf-before.txt
+    sudo sh -c 'pfctl -s info | head -1 | cut -c1-16; pfctl -s rules' 2>/dev/null > ~/pf-before.txt
 
 Keep the [command that gives the network back](#if-the-network-stops-working) at hand: this page is
 not reachable without a network.
@@ -213,10 +213,9 @@ Then the kill switch, with the tools off:
     `curl -m 10 https://example.org` works, and these two show no difference:
 
         scutil --dns | diff ~/dns-before.txt -
-        (sudo pfctl -s info | head -1; sudo pfctl -s rules) 2>/dev/null | diff ~/pf-before.txt -
+        sudo sh -c 'pfctl -s info | head -1 | cut -c1-16; pfctl -s rules' 2>/dev/null | diff ~/pf-before.txt -
 
-    The number of days in the first line of pf may differ. If you changed the network since the
-    start, the DNS servers differ too.
+    If you changed the network since the start, the DNS servers may differ.
 11. `sudo proxyctl guard try 600`, and restart the Mac during the trial. Expected: guard is off
     afterwards and browsing works.
 12. `sudo proxyctl guard try`, then `sudo proxyctl guard keep`, and restart. Expected: `guard status`

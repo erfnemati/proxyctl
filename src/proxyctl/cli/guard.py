@@ -380,10 +380,10 @@ def cmd_dns_which(ctx, args, out):
 
 def register(sp):
     g = add_parser(sp, "guard", "the kill switch and split DNS",
-                   description="Guard keeps traffic on the proxy: the firewall closes the kill list "
-                   "to everyone but the proxy (kill_switch = domains) or everything but the "
-                   "proxy (all), and a DNS server on this machine splits DNS between "
-                   "the network's DNS, named resolvers and DoH through the proxy.\n\nSafety: `try` turns guard on with "
+                   description="Guard keeps traffic on the proxy: the firewall closes the kill "
+                   "list to everyone but the proxy (kill_switch = domains) or everything but "
+                   "the proxy (all), and a DNS server on this machine splits DNS between the "
+                   "network's DNS, named resolvers and DoH through the proxy.\n\nSafety: `try` turns guard on with "
                    "a timer that turns it back unless `keep` is run; `on` with settings that "
                    "were never kept is a trial too; `off` works whatever the config says.",
                    examples=["proxyctl guard try 300", "proxyctl guard check",

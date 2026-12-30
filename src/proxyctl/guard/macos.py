@@ -226,6 +226,7 @@ class MacGuard(GuardSystem):
             raise GuardError("guard is on; turn it off first: proxyctl guard off")
         lines = []
         self.platform.service("disable", units.BOOT)
+        self.platform.stop_job("proxyctl.guard")
         self.platform.delete_system_user(DNS_USER)
         if apply.boot_mode(ctx.paths) == "on":
             lines.append("note: guard was kept on; the boot job is gone now, so it stays off")

@@ -453,10 +453,10 @@ class MacPlatform(PosixPlatform):
         return len(out.split()) if rc == 0 else None
 
     def firewall_remove(self, table=None):
-        # Not `-F all`: that is more than the anchor's own rules and tables. pf forgets an anchor
-        # when rules are flushed and no table is left, hence the second time.
-        for what in ("rules", "Tables", "rules"):
-            self._pf("-F", what)
+        # Not `-F all`: that is more than the anchor's own rules and tables. The empty anchor's name
+        # stays in pf's list until the next restart.
+        self._pf("-F", "rules")
+        self._pf("-F", "Tables")
         gone = not self._pf("-s", "rules")[1].strip()
         try:
             with open(self._pf_token) as f:
