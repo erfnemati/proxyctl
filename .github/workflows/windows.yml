@@ -1,0 +1,59 @@
+# Windows: the unit tests that fit it, and an end-to-end run on a real one (install, services, Xray
+# against the fake upstream, system proxy, guard, uninstall). Only for changes it could notice;
+# drafts are skipped.
+name: windows
+on:
+  push:
+    branches: [windows]
+    paths: &paths
+      - "src/**"
+      - "packaging/windows/**"
+      - "install-windows.ps1"
+      - "tests/unit/**"
+      - "tests/windows/**"
+      - "tests/container/upstream.py"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *paths
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:                 # a pull request gets this from ci.yml
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff check src tests tools
+      - run: python3 tools/check_public.py
+      - run: python3 tools/gen_docs.py --check
+      - run: make test          # the shared code, on Linux
+  test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: unit tests
+        run: python -X utf8 -m unittest discover -s tests/unit -t .
+        env:
+          PYTHONPATH: src
+      - name: get Xray
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o xray.zip \
+            "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip"
+          echo "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d  xray.zip" | sha256sum -c -
+      - name: end to end
+        if: ${{ !cancelled() }}
+        run: python -X utf8 tests/windows/e2e.py xray.zip
+        env:
+          CI: "true"

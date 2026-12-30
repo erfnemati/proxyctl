@@ -23,7 +23,7 @@ An sshd listens on port 22, for the ssh tool.
 
 On macOS (tests/macos/e2e.py) it runs on the machine under test itself, on an address added to
 lo0, with Xray's macOS release and without the parts only the Linux tests need: the .deb, the
-sshd and the DoH server.
+sshd and the DoH server. The same on Windows (tests/windows/e2e.py), on its loopback interface.
 
 DoH on port 443 (TLS name doh.test, certificate from a CA made at start): /dns-query answers A
 queries for ai.test and its subdomains with this host's address; every query is logged in
@@ -54,14 +54,17 @@ HOST = "198.51.100.10"
 # Links name the server by a host name: Xray refuses plain trojan to a public address.
 SERVER = "up.test"
 UUID = "11111111-2222-3333-4444-555555555555"
-WORK = "/tmp/up"
-REAL_XRAY = "/opt/proxyctl-test/xray"
+WINDOWS = os.name == "nt"
+WORK = r"C:\proxyctl-test\up" if WINDOWS else "/tmp/up"
+REAL_XRAY = r"C:\proxyctl-test\xray.exe" if WINDOWS else "/opt/proxyctl-test/xray"
 # The image's Xray; its version is the tag of the "good" release.
 XRAY_VERSION = subprocess.run([REAL_XRAY, "version"], capture_output=True,
                               text=True).stdout.split()[1]
 
 MACOS = sys.platform == "darwin"
-ASSET = Xray(None).release_asset(platform.machine(), "macos") if MACOS else "Xray-linux-64.zip"
+LINUX = not MACOS and not WINDOWS
+ASSET = "Xray-linux-64.zip" if LINUX else Xray(None).release_asset(
+    platform.machine(), "macos" if MACOS else "windows")
 CONTROL = {"release": "good", "geo": "v1", "sub": "2", "self": "none"}
 SELF_DEB = "proxyctl_9.9.10_all.deb"
 SEEN = []
@@ -112,6 +115,29 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# Xray under another version number. "broken" does not start.
+WRAPPER = """using System; using System.Diagnostics;
+static class Wrapper { static int Main(string[] a) {
+    if (a.Length > 0 && a[0] == "version") {
+        Console.WriteLine("Xray VERSION (test wrapper)"); return 0; }
+    if (BROKEN && a.Length > 1 && a[0] == "run" && a[1] != "-test") return 1;
+    var s = new ProcessStartInfo(@"REAL", "\\"" + string.Join("\\" \\"", a) + "\\"");
+    s.UseShellExecute = false;
+    using (var p = Process.Start(s)) { p.WaitForExit(); return p.ExitCode; } } }
+"""
+
+
+def windows_wrapper(version, broken):
+    source, exe = os.path.join(WORK, "wrapper.cs"), os.path.join(WORK, "wrapper.exe")
+    with open(source, "w") as f:
+        f.write(WRAPPER.replace("VERSION", version).replace("REAL", REAL_XRAY).replace(
+            "BROKEN", "true" if broken else "false"))
+    subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo",
+                    "/out:" + exe, source], check=True, stdout=subprocess.DEVNULL)
+    with open(exe, "rb") as f:
+        return f.read()
+
+
 def build_files():
     files = {}
     files["geo/v1/geosite.dat"] = geo.build_geosite(GEOSITE_V1)
@@ -127,7 +153,7 @@ def build_files():
     def zipped(binary, with_geo=False):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            info = zipfile.ZipInfo("xray")
+            info = zipfile.ZipInfo("xray.exe" if WINDOWS else "xray")
             info.external_attr = 0o755 << 16
             z.writestr(info, binary)
             if with_geo:
@@ -139,11 +165,13 @@ def build_files():
            f'exec {REAL_XRAY} "$@"\n').encode()
     broken = (f'#!/bin/sh\n[ "$1" = version ] && {{ echo "Xray 99.1.0 (test wrapper)"; exit 0; }}\n'
               f'[ "$1" = run ] && [ "$2" != -test ] && exit 1\nexec {REAL_XRAY} "$@"\n').encode()
+    if WINDOWS:
+        new, broken = windows_wrapper("99.0.0", False), windows_wrapper("99.1.0", True)
     files[f"dl/good/{ASSET}"] = zipped(real, with_geo=True)
     files[f"dl/new/{ASSET}"] = zipped(new)
     files[f"dl/broken/{ASSET}"] = zipped(broken)
     files[f"dl/badsum/{ASSET}"] = files[f"dl/new/{ASSET}"]
-    if MACOS:
+    if not LINUX:
         return files
     out = subprocess.run([sys.executable, "/src/tools/build_deb.py", "--out", WORK, "--version",
                           "9.9.10"], capture_output=True, text=True).stdout
@@ -395,7 +423,7 @@ def main():
     FILES.update(build_files())
     FILES["apt/file"] = b"a file for apt\n"
     make_repo()
-    if not MACOS:
+    if LINUX:
         start_sshd()
     path = os.path.join(WORK, "server.json")
     with open(path, "w") as f:
@@ -404,7 +432,7 @@ def main():
                             stdout=open(os.path.join(WORK, "xray.out"), "w"),
                             stderr=subprocess.STDOUT)
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
-    if not MACOS:
+    if LINUX:
         doh = ThreadingHTTPServer(("0.0.0.0", 443), DohHandler)
         doh.socket = make_certs().wrap_socket(doh.socket, server_side=True)
         threading.Thread(target=doh.serve_forever, daemon=True).start()
