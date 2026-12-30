@@ -18,6 +18,7 @@ import os
 import plistlib
 import pwd
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -308,13 +309,20 @@ def direct(user, host, port=443):
     return sh(f"sudo -n -u {user} /usr/bin/nc -z -G 5 -w 5 {host} {port}")[0] == 0
 
 
-def udp(user):
-    """True if this user gets an answer from a DNS server on the internet."""
+def udp(user, server="8.8.8.8"):
+    """True if this user gets an answer from a DNS server."""
     code = ("import socket\ns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
-            "s.settimeout(4)\ns.connect(('8.8.8.8', 53))\n"
+            "s.settimeout(4)\ns.connect((" + repr(server) + ", 53))\n"
             "s.send(bytes.fromhex('123401000001000000000000076578616d706c6503636f6d0000010001'))\n"
             "s.recv(512)")
     return sh(f"cd / && sudo -n -u {user} /usr/bin/python3 -I -", input=code)[0] == 0
+
+
+def lan():
+    """What nobody reaches on the local network: the router by ping, its DNS server by UDP, TCP."""
+    router = re.search(r"gateway: (\S+)", sh("route -n get default")[1]).group(1)
+    return {"ping": sh(f"cd /tmp && sudo -n -u nobody ping -c 1 -t 4 {router}")[0] == 0,
+            "udp": udp("nobody", router), "tcp": direct("nobody", router, 53)}
 
 
 def dns_server():
@@ -393,6 +401,14 @@ def test_guard():
     out = px("guard setup")
     check("guard setup", "boot job installed" in out and "warning" not in out, out)
     px("guard teardown")
+    lan_before = lan()
+    check("before: the local network is open", lan_before["udp"], lan_before)
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 53))
+        code, out = sh("/usr/local/bin/proxyctl guard try 60")
+    check("port 53 in use: guard refuses", code != 0 and "port 53" in out, out)
+    back("port 53 in use", before)
 
     out = px("guard try 70")
     started = time.time()
@@ -517,9 +533,7 @@ def test_guard():
     code, out = sh(f"cd /tmp && sudo -n -u nobody curl -sS -m 15 -o /dev/null -w '%{{http_code}}' "
                    f"-x http://127.0.0.1:10808 https://{OTHER}/")
     check("all: everybody gets out through the proxy", out.strip() == "200", out)
-    router = re.search(r"gateway: (\S+)", sh("route -n get default")[1])
-    code, out = sh(f"cd /tmp && sudo -n -u nobody ping -c 1 -t 4 {router.group(1)}")
-    print(f"note: ping to the router as nobody: exit {code}")
+    check("all: the local network is open as before", lan() == lan_before, (lan_before, lan()))
     check("all: names go over HTTPS through the proxy", dns_server() == "127.0.0.1"
           and "DoH" in px(f"dns which {OTHER}") and resolves("example.edu"))
     px("guard revert")
