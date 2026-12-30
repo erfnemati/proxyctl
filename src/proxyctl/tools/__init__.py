@@ -7,16 +7,18 @@ from proxyctl.tools.git import Git, MacGit
 from proxyctl.tools.shell import MacShell, Shell
 from proxyctl.tools.ssh import Ssh
 from proxyctl.tools.system_proxy import SystemProxy
+from proxyctl.tools.windows import WinGit, WinShell, WinSsh, WinSystemProxy
 
 __all__ = ["ALIASES", "NAMES", "OFF", "ON", "STALE", "TOOLS", "Tool", "ToolError", "get", "names"]
 
-TOOLS = (Apt, SystemProxy, Shell, MacShell, Git, MacGit, Ssh, Docker, ClaudeCode)
+TOOLS = (Apt, SystemProxy, WinSystemProxy, Shell, MacShell, WinShell, Git, MacGit, WinGit, Ssh,
+         WinSsh, Docker, ClaudeCode)
 NAMES = tuple(dict.fromkeys(t.name for t in TOOLS))
 ALIASES = {"claude": ClaudeCode.name}
 
 
 def names(system):
-    """The tools there are on a platform ("linux", "macos")."""
+    """The tools there are on a platform ("linux", "macos", "windows")."""
     return tuple(t.name for t in TOOLS if system in t.systems)
 
 

@@ -1158,7 +1158,7 @@ proxyctl dns which NAME
 
 ## proxyctl tools
 
-Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. system-proxy is the proxy in macOS's System Settings; apt and docker are for Linux. Claude Code is set per user (default: the one behind sudo).
+Each tool gets its own small settings file (or block), named after proxyctl, and `off` takes exactly that away again. Tools that are not installed are skipped. system-proxy is the proxy in the settings of macOS and Windows; apt and docker are for Linux. Claude Code is set per user (default: the one behind sudo).
 
 ```
 proxyctl tools ACTION ...
