@@ -5,6 +5,8 @@
 # It removes guard's own firewall filters and DNS rule, stops guard's services and keeps guard off
 # after a restart. It touches nothing that proxyctl did not add, and does no harm when guard is off.
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell would look for its commands in the wrong place.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     [Console]::Error.WriteLine('guard-off: open the terminal as administrator')

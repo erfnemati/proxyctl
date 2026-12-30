@@ -762,6 +762,8 @@ def test_upgrade_and_uninstall(before, net, path):
 
 
 def main():
+    # Started by PowerShell 7, whose modules Windows PowerShell cannot use.
+    os.environ["PSModulePath"] = environment()["PSModulePath"][0]
     if os.name != "nt" or not win_api.is_admin() or os.environ.get("CI") != "true":
         print("only for an administrator on a throwaway Windows (see the top of this file)",
               file=sys.stderr)

@@ -7,6 +7,8 @@
 # the firewall and DNS back as they were, and stops the services.
 param([switch]$KeepSettings)
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell would look for its commands in the wrong place.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 
 function Fail($text) {
     [Console]::Error.WriteLine("uninstall: $text")

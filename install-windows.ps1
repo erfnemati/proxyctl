@@ -11,6 +11,8 @@
 # Remove it with: powershell -ExecutionPolicy Bypass -File "C:\Program Files\proxyctl\uninstall.ps1"
 param([string]$PythonZip)
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell would look for its commands in the wrong place.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 $ProgressPreference = 'SilentlyContinue'      # the progress bar makes downloads slow
 
 $version = '3.14.11'
