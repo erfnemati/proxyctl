@@ -11,6 +11,7 @@ from proxyctl import match
 from proxyctl.guard.env import full_tunnel_warnings
 from proxyctl.guard.plan import DOH
 
+
 def resolve(name):
     """IPv4 addresses the system resolver gives for a name (through guard's DNS), or []."""
     try:

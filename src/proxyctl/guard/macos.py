@@ -145,6 +145,7 @@ class MacGuard(GuardSystem):
         plat.start_job(REFRESH_JOB, plistlib.dumps({
             "Label": REFRESH_JOB,
             "ProgramArguments": [*shlex.split(cmd), "guard", "refresh", "-q"],
+            "EnvironmentVariables": {"PROXYCTL_JOB": REFRESH_JOB},
             "WatchPaths": files, "ThrottleInterval": 1,
             "StandardOutPath": log, "StandardErrorPath": log,
         }).decode(), Where(plat.paths).dir)
@@ -177,6 +178,7 @@ class MacGuard(GuardSystem):
         log = os.path.join(self.platform.paths.logs, "guard.log")
         return plistlib.dumps({
             "Label": "proxyctl.guard", "ProgramArguments": [*shlex.split(cmd), "guard", "boot"],
+            "EnvironmentVariables": {"PROXYCTL_JOB": "proxyctl.guard"},
             "RunAtLoad": True, "ProcessType": "Interactive",
             "StandardOutPath": log, "StandardErrorPath": log,
         }).decode()

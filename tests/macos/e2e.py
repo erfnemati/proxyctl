@@ -171,7 +171,7 @@ def test_install():
     check("zsh completion loads", sh(f"/bin/zsh -n {names}")[0] == 0
           and b"/var/run/proxyctl/names" in read(names))
     out = px("init")
-    check("init", "automatic updates: daily (geo, subs)" in out and "guard" not in out, out)
+    check("init", "automatic updates: daily (geo, subs)" in out and "proxyctl guard try" in out, out)
     check("the update job is loaded", loaded("proxyctl.update"))
     ids = pwd.getpwnam("_proxyctl")
     check("the core's user", 450 <= ids.pw_uid <= 499 and ids.pw_shell == "/usr/bin/false", ids)
@@ -335,7 +335,7 @@ def dns_keys():
 def net_state():
     """Everything guard changes: pf and the DNS settings, kept and in use."""
     code, info = sh("pfctl -s info 2>/dev/null")
-    return {"pf": info.split(" for ")[0].split("\n")[0],
+    return {"pf": " ".join(info.split()[:2]),
             "pf rules": sh("pfctl -s rules 2>/dev/null; pfctl -s nat 2>/dev/null")[1],
             "pf anchors": sh("pfctl -v -s Anchors 2>/dev/null")[1],
             "pf references": sh("pfctl -s References 2>/dev/null")[1],
@@ -345,10 +345,11 @@ def net_state():
 
 def back(name, before):
     """macOS needs a moment to work out its DNS settings again."""
-    wait_for(lambda: net_state() == before, 15)
+    wait_for(lambda: before.items() <= net_state().items(), 15)
     left = [j for j in GUARD_JOBS if loaded(j)]
     check(name + ": no job is left", not left, left)
-    return same(name + ": pf and DNS are as before", net_state(), before)
+    return same(name + ": pf and DNS are as before",
+                {k: v for k, v in net_state().items() if k != "networks" or k in before}, before)
 
 
 def guard_config(text):
@@ -519,8 +520,12 @@ def test_guard():
           is_on())
     closed("all: back to the kill list")
     px("guard disable")
-    back("after guard disable", before)
+    check("disable: the kill list is open", direct("nobody", KILL))
+    px("guard teardown")
+    back("after guard disable and teardown", before)
     guard_config("")
+    if any("guard" in f or "try" in f or "trial" in f or "restart" in f for f in FAILED):
+        guard_logs()
 
 
 def doctor(rc=0):
@@ -611,6 +616,7 @@ def test_upgrade_and_uninstall(before, files):
         return [r["name"] for r in json.loads(px("list --json"))]
     listing = names()
     net = net_state()
+    net.pop("networks")         # compared by itself: the system proxy is on
     px("guard on --no-trial")
     old, old_dns = pid(), pid("dns")
     install()

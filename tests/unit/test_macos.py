@@ -41,6 +41,7 @@ class FakeMac(macos.MacPlatform):
         self.dns = ["192.0.2.1"]    # the network's DNS servers
         self.port_53 = True         # free
         self.left = None            # what dns_back() says
+        self.inside = None          # the job that is running this
 
     def owns_units(self):
         return True
@@ -72,6 +73,7 @@ class FakeMac(macos.MacPlatform):
             if job == "proxyctl.dns":
                 self.dns_runs()
         elif action == "bootout":
+            assert job != self.inside, "launchd kills the job that unloads itself"
             return (0, "") if self.jobs.pop(job, None) is not None else (3, "")
         elif action == "print":
             if job not in self.jobs:
@@ -84,6 +86,18 @@ class FakeMac(macos.MacPlatform):
         elif action == "kill":
             self.dns_runs()
         return 0, ""
+
+    @contextlib.contextmanager
+    def as_job(self, name, directory):
+        """Run something the way launchd runs a job."""
+        with open(os.path.join(directory, name + ".plist"), "rb") as f:
+            env = plistlib.load(f).get("EnvironmentVariables", {})
+        self.inside = name
+        try:
+            with mock.patch.dict(os.environ, env):
+                yield
+        finally:
+            self.inside = None
 
     def dns_runs(self):
         """The DNS job took its config, as its record says."""
@@ -227,7 +241,7 @@ class JobTest(Base):
         autoupdate.sync(self.ctx)
         self.assertEqual(self.plat.jobs, {"proxyctl.update": False})
         self.assertTrue(self.plat.is_active(autoupdate.TIMER))
-        with mock.patch.dict(os.environ, XPC_SERVICE_NAME="proxyctl.update"):
+        with mock.patch.dict(os.environ, PROXYCTL_JOB="proxyctl.update"):
             autoupdate.switch(self.ctx, False)     # inside the job: it must not unload itself
             autoupdate.sync(self.ctx)
         self.assertIn("proxyctl.update", self.plat.jobs)

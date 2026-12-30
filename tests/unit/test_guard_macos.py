@@ -512,6 +512,23 @@ class MacGuardTest(GuardBase):
         self.assertEqual(self.guard_jobs(), set())
         self.assertFalse(gapply.applied(self.ctx.paths))
 
+    def test_the_jobs_do_not_unload_themselves(self):
+        self.try_()
+        gapply.keep(self.ctx)
+        with self.plat.as_job("proxyctl.guard-refresh", self.ctx.paths.guard):
+            gapply.refresh(self.ctx, self.ctx.store.load())
+        self.try_()
+        with self.plat.as_job("proxyctl.guard-revert", self.ctx.paths.run):
+            gapply.revert(self.ctx)                     # to the kept rules
+        self.assertIsNone(gapply.trial(self.ctx.paths))
+        self.assertTrue(gapply.applied(self.ctx.paths))
+        gapply.turn_off(self.ctx, disable=True)
+        self.try_()
+        with self.plat.as_job("proxyctl.guard-revert", self.ctx.paths.run):
+            gapply.revert(self.ctx)
+        self.assertEqual((self.plat.pf.anchors, self.plat.pf.on), ({}, False))
+        self.assertEqual(self.guard_jobs(), {"proxyctl.guard-revert"})  # the script unloads it
+
     def test_pf_stays_on_for_others(self):
         self.plat.pf.by_hand = True
         self.plat.pf.tokens = ["7"]
@@ -617,7 +634,11 @@ class RevertScriptTest(unittest.TestCase):
             self.assertGreaterEqual(self.run_it(2, now + 100, b, "touch", a), 1.9)
             self.assertEqual(sorted(os.listdir(d)), ["a", "b"])
             # the clock says that the time is over (the Mac slept)
-            self.assertLess(self.run_it(100, now - 1, b, "false"), 2)
+            self.assertLess(self.run_it(100, now - 1, b, "false"), 3)
+            self.assertIn("off", os.listdir(d))
+            os.unlink(os.path.join(d, "off"))
+            with mock.patch.dict(os.environ, REVERT_LIMIT="1"):         # it hangs
+                self.assertLess(self.run_it(0, now, b, "sleep", "15"), 5)
             self.assertIn("off", os.listdir(d))
 
 

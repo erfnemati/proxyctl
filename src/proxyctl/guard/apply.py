@@ -36,9 +36,9 @@ import time
 
 from proxyctl import geo
 from proxyctl.files import write_atomic
-from proxyctl.guard import units
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
+from proxyctl.guard import units
 from proxyctl.guard.system import GuardError, Where, read_json
 from proxyctl.store import StoreError
 

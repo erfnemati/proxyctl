@@ -44,9 +44,15 @@ for f in "$@"; do
     ( umask 077; tail -c "$keep" "$f" > "$f.old" ) && : > "$f"
 done"""
 # argv: seconds, the time it ends, guard-off.sh, and what to run then.
+# guard-off.sh takes over when that fails or hangs. The job unloads itself last: that kills it.
 REVERT = '''left=$1 end=$2 off=$3; shift 3
 while [ "$left" -gt 0 ] && [ "$(date +%s)" -lt "$end" ]; do sleep 1; left=$((left - 1)); done
-"$@" || "$off"'''
+"$@" & pid=$! left=${REVERT_LIMIT:-90}
+while [ "$left" -gt 0 ] && kill -0 $pid 2>/dev/null; do sleep 1; left=$((left - 1)); done
+[ "$left" -gt 0 ] || kill -9 $pid 2>/dev/null
+wait $pid || "$off"
+launchctl bootout "system/$PROXYCTL_JOB" 2>/dev/null
+exit 0'''
 GUARD_OFF = "/usr/local/lib/proxyctl/guard-off.sh"
 _STAMP = re.compile(r"(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)(\.\d+)? ")
 
@@ -156,7 +162,7 @@ class MacPlatform(PosixPlatform):
     @staticmethod
     def _is_me(name):
         """True inside the job itself, which must not unload itself half way."""
-        return os.environ.get("XPC_SERVICE_NAME") == name
+        return os.environ.get("PROXYCTL_JOB") == name
 
     def _load(self, name, path=None):
         path = path or os.path.join(self.paths.units, name + ".plist")
@@ -308,6 +314,7 @@ class MacPlatform(PosixPlatform):
         return [(UPDATE, plistlib.dumps({
             "Label": label(UPDATE),
             "ProgramArguments": [*argv, "update", "--scheduled"],
+            "EnvironmentVariables": {"PROXYCTL_JOB": label(UPDATE)},
             "StartInterval": 3600,
             "ProcessType": "Background",
             "StandardOutPath": log,
@@ -446,9 +453,10 @@ class MacPlatform(PosixPlatform):
         return len(out.split()) if rc == 0 else None
 
     def firewall_remove(self, table=None):
-        # Not `-F all`: that is more than the anchor's own rules and tables.
-        self._pf("-F", "rules")
-        self._pf("-F", "Tables")
+        # Not `-F all`: that is more than the anchor's own rules and tables. pf forgets an anchor
+        # when rules are flushed and no table is left, hence the second time.
+        for what in ("rules", "Tables", "rules"):
+            self._pf("-F", what)
         gone = not self._pf("-s", "rules")[1].strip()
         try:
             with open(self._pf_token) as f:
@@ -555,16 +563,17 @@ class MacPlatform(PosixPlatform):
 
     def timer_start(self, unit, seconds, argv):
         """A job of launchd that waits and then runs argv. `sleep` stands still while the Mac
-        sleeps, so it looks at the clock too. When argv fails, guard-off.sh takes over."""
+        sleeps, so it looks at the clock too."""
+        name = label(unit + ".timer")
         end = int(time.time()) + int(seconds)
         text = plistlib.dumps({
-            "Label": label(unit + ".timer"), "RunAtLoad": True,
+            "Label": name, "RunAtLoad": True, "EnvironmentVariables": {"PROXYCTL_JOB": name},
             "ProgramArguments": ["/bin/sh", "-c", REVERT, "sh", str(int(seconds)), str(end),
                                  GUARD_OFF, *argv],
             "StandardOutPath": os.path.join(self.paths.logs, "guard.log"),
             "StandardErrorPath": os.path.join(self.paths.logs, "guard.log"),
         }).decode()
-        return self.start_job(label(unit + ".timer"), text, self.paths.run, restart=True) is True
+        return self.start_job(name, text, self.paths.run, restart=True) is True
 
     def timer_stop(self, unit):
         name = label(unit + ".timer")
