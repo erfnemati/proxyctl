@@ -6,7 +6,7 @@ updates, the system proxy, the shell, git and ssh settings, and the kill switch 
 
 This is a test version, on the branch `macos`. There is no release of it. It is tested on GitHub's
 macOS machines against a test server: macOS 26 on Apple silicon with Python from Homebrew, macOS 15
-on Intel with Python from python.org. It has not run on a Mac somebody works on yet. See
+on Intel with Python from python.org. To try it on your own Mac and report back, see
 [Please test](#please-test).
 
 ## What you need

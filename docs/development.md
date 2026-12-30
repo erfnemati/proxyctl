@@ -142,8 +142,8 @@ Apple silicon and Intel. The end-to-end test installs proxyctl with the install 
 Xray against `tests/container/upstream.py` on the same machine, and checks launchd, routes, updates,
 the system proxy, guard with real pf rules and DNS settings, and that uninstalling puts everything
 back. It changes the machine, so it refuses to
-run unless `CI=true`; do not run it on a Mac you use. A restart, sleep, a change of network, a VPN
-and the desktop's own notices are not covered. `tests/unit/test_macos.py` tests the same code with a
+run unless `CI=true`; do not run it on a Mac you use. A restart, sleep, a VPN and the
+desktop's own notices need a real Mac. `tests/unit/test_macos.py` tests the same code with a
 fake launchd on any system.
 
 ## Notes by area
