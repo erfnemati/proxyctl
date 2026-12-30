@@ -22,6 +22,7 @@ ARCH = {"x86_64": "64", "amd64": "64", "aarch64": "arm64-v8a", "arm64": "arm64-v
 MAC_ARCH = {k: ARCH[k] for k in ("x86_64", "arm64")}
 # What a bare binary starts with: ELF, Mach-O (64 bit), Mach-O for several CPUs.
 BINARY = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+WINDOWS_BINARY = b"MZ"
 
 
 class Unsupported(CoreError):
@@ -377,6 +378,8 @@ WantedBy=multi-user.target
         }
 
     def release_asset(self, machine, system="linux"):
+        if system == "windows":
+            machine = machine.lower()          # AMD64, ARM64
         arch = (MAC_ARCH if system == "macos" else ARCH).get(machine)
         return f"Xray-{system}-{arch}.zip" if arch else None
 
@@ -387,17 +390,18 @@ WantedBy=multi-user.target
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     names = set(z.namelist())
-                    if "xray" not in names:
+                    if self.binary_name not in names:
                         raise CoreError("the zip has no xray binary in it")
-                    for n in ("xray", "geoip.dat", "geosite.dat"):
+                    for n in (self.binary_name, "geoip.dat", "geosite.dat"):
                         if n in names:
                             with open(os.path.join(dest, n), "wb") as f:
                                 f.write(z.read(n))
             except zipfile.BadZipFile:
                 raise CoreError("the release file is not a valid zip") from None
-        elif data[:4] in BINARY:
-            with open(os.path.join(dest, "xray"), "wb") as f:
+        elif data[:4] in BINARY or (
+                data[:2] == WINDOWS_BINARY and self.binary_name.endswith(".exe")):
+            with open(os.path.join(dest, self.binary_name), "wb") as f:
                 f.write(data)
         else:
             raise CoreError("that is neither an Xray zip nor an Xray binary")
-        os.chmod(os.path.join(dest, "xray"), 0o755)
+        os.chmod(os.path.join(dest, self.binary_name), 0o755)

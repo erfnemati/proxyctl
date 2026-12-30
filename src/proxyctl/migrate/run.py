@@ -16,11 +16,9 @@ table is loaded while the old one is still there, and the old one goes only afte
 runs; the old guard table lets the new core's user out from the start.
 """
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
-import pwd
 import re
 import shutil
 import time
@@ -37,6 +35,12 @@ from proxyctl.guard import setup as gsetup
 from proxyctl.migrate import compare, convert, legacy
 from proxyctl.tools import base as tbase
 from proxyctl.tools import docker as tdocker
+
+try:
+    import fcntl
+    import pwd
+except ImportError:         # Windows, where none of this runs
+    fcntl = pwd = None
 
 TIMER = "proxyctl-migrate-revert"
 TRIAL = 300

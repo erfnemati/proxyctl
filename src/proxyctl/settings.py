@@ -49,6 +49,7 @@ class GuardSettings:
     kill_switch: str = "domains"
     allow_users: list = field(default_factory=list)
     allow_groups: list = field(default_factory=list)
+    allow_programs: list = field(default_factory=list)        # Windows: program files or folders
     direct_allow: list = field(default_factory=list)
     block_forward: bool = True
     forward_allow_from: list = field(default_factory=list)    # interface names; "wg*" a prefix
@@ -283,13 +284,13 @@ def from_dict(d):
         setattr(s.doctor, key, value)
 
     g = _take(d, "guard", dict, "", {})
-    _no_extra(g, ("kill_switch", "allow_users", "allow_groups", "direct_allow", "block_forward",
-                  "forward_allow_from", "external_configs", "trial_seconds", "wireguard"),
-              "guard")
+    _no_extra(g, ("kill_switch", "allow_users", "allow_groups", "allow_programs", "direct_allow",
+                  "block_forward", "forward_allow_from", "external_configs", "trial_seconds",
+                  "wireguard"), "guard")
     gs = s.guard
     gs.kill_switch = _choice(_take(g, "kill_switch", str, "guard", gs.kill_switch), KILL_SWITCH,
                              "guard.kill_switch")
-    for key in ("allow_users", "allow_groups", "external_configs"):
+    for key in ("allow_users", "allow_groups", "allow_programs", "external_configs"):
         setattr(gs, key, _strings(_take(g, key, list, "guard", getattr(gs, key)), f"guard.{key}"))
     gs.direct_allow = _cidrs(_take(g, "direct_allow", list, "guard", gs.direct_allow),
                              "guard.direct_allow")

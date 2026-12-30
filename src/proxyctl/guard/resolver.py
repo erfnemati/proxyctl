@@ -407,8 +407,13 @@ def bind(address="127.0.0.1", port=53):
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
+        alone = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if alone is not None:       # Windows would let another program share the port
+            for s in (udp, tcp):
+                s.setsockopt(socket.SOL_SOCKET, alone, 1)
         udp.bind((address, port))
-        tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if alone is None:
+            tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         tcp.bind((address, udp.getsockname()[1]))
         tcp.listen(64)
     except OSError:

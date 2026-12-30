@@ -6,12 +6,12 @@ older schema version is upgraded in memory; the next `save()` keeps the old file
 refused, so an old binary never rewrites a newer file.
 """
 import contextlib
-import fcntl
 import json
 import os
 import shutil
 import tempfile
 
+from proxyctl.files import lock_file, replace, unlock_file
 from proxyctl.model import SCHEMA_VERSION, Invalid, State
 
 # version N -> function that turns a version N dict into version N + 1
@@ -52,10 +52,10 @@ class Store:
         os.makedirs(os.path.dirname(self.lock_path) or ".", exist_ok=True)
         fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            lock_file(fd)
             yield self
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            unlock_file(fd)
             os.close(fd)
 
     def exists(self):
@@ -98,7 +98,7 @@ class Store:
                 f.flush()
                 os.fsync(f.fileno())
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self.path)
+            replace(tmp, self.path)
         except BaseException:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)

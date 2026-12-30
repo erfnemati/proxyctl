@@ -8,7 +8,6 @@ The state is saved only after success. `swap_files` does the same for core binar
 files (put new files in place, restart, roll back). Nothing here prints the core's output.
 """
 import contextlib
-import grp
 import json
 import os
 import shutil
@@ -17,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 
 from proxyctl.cores.base import CoreError
-from proxyctl.files import write_atomic
+from proxyctl.files import own, replace, write_atomic
 
 
 class ApplyError(Exception):
@@ -39,13 +38,6 @@ class Context:
     config_error: str | None = None   # set when a lenient command runs on default settings
 
 
-def _group_id(name):
-    try:
-        return grp.getgrnam(name).gr_gid
-    except KeyError:
-        return None
-
-
 def write_core_config(ctx, cfg, path):
     """Write a config next to `path` (same directory, so the swap is atomic): 0640, readable by
     the core's group when running as root. Returns the temporary file."""
@@ -57,11 +49,11 @@ def write_core_config(ctx, cfg, path):
         f.write("\n")
     os.chmod(tmp, 0o640)
     if ctx.platform.is_root():
-        gid = _group_id(ctx.settings.core.user)
+        gid = ctx.platform.group_id(ctx.settings.core.user)
         if gid is not None:
-            os.chown(tmp, 0, gid)
+            own(tmp, 0, gid)
             with contextlib.suppress(OSError):
-                os.chown(d, 0, gid)
+                own(d, 0, gid)
     return tmp
 
 
@@ -70,7 +62,7 @@ def backup(src, dst):
     shutil.copy2(src, dst)
     st = os.stat(src)
     with contextlib.suppress(PermissionError):
-        os.chown(dst, st.st_uid, st.st_gid)
+        own(dst, st.st_uid, st.st_gid)
 
 
 def _same_file(a, b):
@@ -180,14 +172,14 @@ def apply(ctx, state, force_restart=False):
     had_old = os.path.exists(path)
     if had_old:
         backup(path, prev)
-    os.replace(tmp, path)
+    replace(tmp, path)
     if restart_core(ctx):
         save(ctx, state)
         with contextlib.suppress(FileNotFoundError):
             os.unlink(prev)
         return "core restarted"
     if had_old:
-        os.replace(prev, path)
+        replace(prev, path)
         up = restart_core(ctx)
     else:
         os.unlink(path)
@@ -211,7 +203,7 @@ def swap_files(ctx, files, restart=True):
                 os.symlink(os.readlink(dest), old)
             else:
                 backup(dest, old)
-        os.replace(new, dest)
+        replace(new, dest)
         moved.append((dest, old, existed))
     if not restart or not core_running(ctx) or restart_core(ctx):
         for _dest, old, existed in moved:
@@ -221,7 +213,7 @@ def swap_files(ctx, files, restart=True):
         return
     for dest, old, existed in moved:
         if existed:
-            os.replace(old, dest)
+            replace(old, dest)
         else:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(dest)

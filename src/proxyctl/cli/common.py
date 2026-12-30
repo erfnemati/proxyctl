@@ -37,6 +37,14 @@ SAFE_ERRORS = (Fail, Invalid, BadConfig, StoreError, ApplyError, CoreError, Plat
 
 # ---------- output ----------
 
+WINDOWS = os.name == "nt"
+
+
+def for_here(line):
+    """Windows has no sudo: the whole terminal is the administrator's."""
+    return line.replace("sudo proxyctl", "proxyctl") if WINDOWS and isinstance(line, str) else line
+
+
 class Out:
     def __init__(self, quiet=False, verbose=False, color=None, as_json=False):
         self.quiet, self.verbose, self.as_json = quiet, verbose, as_json
@@ -47,7 +55,7 @@ class Out:
     def say(self, *lines):
         if not self.quiet and not self.as_json:
             for line in lines:
-                print(line)
+                print(for_here(line))
 
     def info(self, *lines):
         """Only with -v."""
@@ -56,7 +64,7 @@ class Out:
                 print(line)
 
     def warn(self, line):
-        print(f"proxyctl: {line}", file=sys.stderr)
+        print(f"proxyctl: {for_here(line)}", file=sys.stderr)
 
     def json(self, data):
         print(json.dumps(data, indent=2, ensure_ascii=False))
@@ -132,8 +140,8 @@ def make_context(args, out):
     """The context for a command. Commands marked `lenient` (guard off, disable, revert,
     boot, status) run with default settings when config.toml cannot be read, so a broken
     config never keeps guard on."""
-    root = getattr(args, "root", None) or "/"
-    paths = Paths(os.path.abspath(root))
+    root = getattr(args, "root", None)
+    paths = current_platform(Paths(os.path.abspath(root) if root else "/")).paths
     config_error = None
     try:
         s = settings.load(paths.config)
@@ -142,7 +150,6 @@ def make_context(args, out):
             raise
         s, config_error = settings.Settings(), str(e)
     plat = current_platform(paths)
-    paths = plat.paths             # the same root, with this system's own places
     core = cores.get(s.core.kind, paths)
     store = Store(paths.state, paths.lock)
     ctx = Context(paths, s, plat, core, store, say=out.say)
@@ -153,7 +160,7 @@ def make_context(args, out):
 def need_root(ctx):
     """Changing the system needs root; under --root (tests, bundles) it does not."""
     if ctx.paths.root == "/" and not ctx.platform.is_root():
-        raise Fail("run as root (sudo proxyctl ...)")
+        raise Fail(ctx.platform.root_hint)
 
 
 def change(ctx, out, fn, force_restart=False):

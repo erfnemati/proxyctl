@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from proxyctl.files import write_atomic
 from proxyctl.guard import pf
 from proxyctl.platform.base import Paths, PlatformError
+from proxyctl.platform.no_systemd import HourlyUpdates, log_since
 from proxyctl.platform.posix import PosixPlatform
 
 LOGS = "proxyctl.logs"
@@ -33,9 +34,6 @@ NOT_HERE = {
     "migrate": "migrate moves an older Linux setup to proxyctl; there is nothing for it on macOS",
     "bundle": "bundles are made on and for Debian machines, not macOS",
 }
-# How long after a good run the next one is due; a bit less than the interval, so that the hourly
-# job does not slip by an hour each time.
-DUE = {"hourly": 1800, "daily": 23 * 3600, "weekly": 7 * 24 * 3600 - 3600}
 # argv: the longest a log may get, how much of it to keep, and the logs. launchd opened them for
 # appending, so cutting the file in place is enough.
 TRIM = """max=$1 keep=$2; shift 2
@@ -54,7 +52,6 @@ wait $pid || "$off"
 launchctl bootout "system/$PROXYCTL_JOB" 2>/dev/null
 exit 0'''
 GUARD_OFF = "/usr/local/lib/proxyctl/guard-off.sh"
-_STAMP = re.compile(r"(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)(\.\d+)? ")
 
 
 @dataclass(frozen=True)
@@ -96,7 +93,7 @@ def system_certs():
         os.environ["SSL_CERT_FILE"] = SYSTEM_CERTS
 
 
-class MacPlatform(PosixPlatform):
+class MacPlatform(HourlyUpdates, PosixPlatform):
     name = "macos"
     can_mirror = False
     netcat = "/usr/bin/nc"
@@ -321,39 +318,11 @@ class MacPlatform(PosixPlatform):
             "StandardErrorPath": log,
         }).decode())]
 
-    @property
-    def _stamp(self):
-        return os.path.join(self.paths.lib, "update-last")
-
-    def update_due(self, interval):
-        try:
-            age = time.time() - os.stat(self._stamp).st_mtime
-        except OSError:
-            return True
-        return not 0 <= age < DUE[interval]
-
-    def update_done(self):
-        write_atomic(self._stamp, "the last automatic update that went well\n")
-
     # ----- logs and sockets -----
 
     def unit_log(self, unit, since):
-        path = os.path.join(self.paths.logs, label(unit).rsplit(".", 1)[-1] + ".log")
-        try:
-            with open(path, "rb") as f:
-                f.seek(max(0, os.fstat(f.fileno()).st_size - 4_000_000))
-                text = f.read().decode("utf-8", "replace")
-        except OSError:
-            return None
-        lines, keep = [], False
-        for line in text.splitlines():
-            m = _STAMP.match(line)
-            if m:      # local time; a line without a time belongs to the one before it
-                t = time.mktime(time.strptime(m.group(1), "%Y/%m/%d %H:%M:%S"))
-                keep = t + float(m.group(2) or 0) >= since
-            if keep:
-                lines.append(line)
-        return "\n".join(lines)
+        return log_since(os.path.join(self.paths.logs,
+                                      label(unit).rsplit(".", 1)[-1] + ".log"), since)
 
     def listening(self):
         rc, out = self.run(["netstat", "-anW", "-p", "tcp"])

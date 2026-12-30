@@ -15,6 +15,7 @@ import time
 import urllib.request
 
 from proxyctl.cores.base import CoreError
+from proxyctl.files import own
 from proxyctl.model import TestResult
 
 
@@ -67,13 +68,11 @@ def temporary_core(ctx, conns):
         path = os.path.join(d, "test.json")
         with open(path, "w") as f:
             json.dump(cfg, f)
-        kw = {}
         if ids:
-            os.chown(d, *ids)
-            os.chown(path, *ids)
-            kw = {"user": ids[0], "group": ids[1], "extra_groups": []}
-        proc = subprocess.Popen(core.run_command(path), cwd=d, env=core.env(),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+            own(d, *ids)
+            own(path, *ids)
+        cmd = core.run_command(path)
+        proc = ctx.platform.test_core(cmd, d, core.env(), ids)
         try:
             for _ in range(60):
                 if proc.poll() is not None:
@@ -89,6 +88,7 @@ def temporary_core(ctx, conns):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+            ctx.platform.test_core_ended(cmd)
 
 
 def run(ctx, conns, timeout=10.0, speed_mb=None, say=print):

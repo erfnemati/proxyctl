@@ -3,10 +3,8 @@ connections that are up, user and group ids, the proxy servers' names and geosit
 
 Everything that runs a command goes through the platform, so tests can fake it.
 """
-import grp
 import json
 import os
-import pwd
 import re
 
 from proxyctl import geo
@@ -195,6 +193,7 @@ def ipv6_lo():
 
 
 def uid_of(name):
+    import pwd
     try:
         return pwd.getpwnam(name).pw_uid
     except KeyError:
@@ -205,16 +204,18 @@ def gather(paths, platform, policy, state=None):
     """An Env for a policy. `state` gives the managed connections' server names (None when
     state.json cannot be read, for example at boot with a broken file)."""
     env = Env()
-    platform.guard().machine(env, paths, policy)
+    system = platform.guard()
+    system.machine(env, paths, policy)
+    if policy.get("allow_programs") and platform.name != "windows":
+        env.notes.append("guard.allow_programs does nothing on this system")
     for u in policy["allow_users"]:
-        uid = uid_of(u)
+        uid = system.user_id(u)
         if uid is not None:
             env.uids[u] = uid
     for g in policy["allow_groups"]:
-        try:
-            env.gids[g] = grp.getgrnam(g).gr_gid
-        except KeyError:
-            pass
+        gid = system.group_id(g)
+        if gid is not None:
+            env.gids[g] = gid
     names = state_server_names(state)
     for path in policy["external_configs"]:
         text = read(path)

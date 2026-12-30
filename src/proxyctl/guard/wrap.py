@@ -15,12 +15,16 @@ files that carry the marker line, and takes the user out of the group again if w
 """
 import json
 import os
-import pwd
 import re
 import shlex
 
 from proxyctl.asuser import run_as
 from proxyctl.guard.apply import GuardError, Where, read_json
+
+try:
+    import pwd
+except ImportError:         # Windows, where none of this runs
+    pwd = None
 
 MARK = "X-proxyctl-wrap=true"
 MENU_NAMES = ("v2rayN.desktop", "v2rayn.desktop")

@@ -54,7 +54,7 @@ def install_core(ctx, state, data, force=False):
     staging = tempfile.mkdtemp(dir=core.home, prefix=".new-")
     try:
         core.unpack(data, staging)
-        os.chmod(staging, 0o755)
+        ctx.platform.open_folder(staging)
         new_bin = os.path.join(staging, core.binary_name)
         version = core.version(new_bin)
         if not version:
@@ -71,6 +71,9 @@ def install_core(ctx, state, data, force=False):
         if os.path.exists(dest):
             replaced = dest + ".replaced"
             shutil.rmtree(replaced, ignore_errors=True)
+            if ctx.platform.name == "windows" and version == current:
+                # The folder of a running program cannot be renamed there. It starts again below.
+                ctx.platform.service("stop", core.service)
             os.rename(dest, replaced)
         os.rename(staging, dest)
         staging = None

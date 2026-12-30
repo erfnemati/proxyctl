@@ -55,6 +55,7 @@ def inputs_from(settings, state):
         "block_forward": bool(g.block_forward),
         # Only when set, so the digest of a policy kept before this key existed stays the same.
         **({"forward_allow_from": list(g.forward_allow_from)} if g.forward_allow_from else {}),
+        **({"allow_programs": list(g.allow_programs)} if g.allow_programs else {}),
         "external_configs": list(g.external_configs),
         "wireguard": {"connections": list(g.wireguard.connections),
                       "mark_base": g.wireguard.mark_base},
@@ -104,6 +105,7 @@ class Env:
     active_connections: list = field(default_factory=list)
     uids: dict = field(default_factory=dict)       # user name -> uid, for the ones that exist
     gids: dict = field(default_factory=dict)       # group name -> gid
+    programs: list = field(default_factory=list)   # files of the allowed programs (Windows)
     dns_user: str | None = "dnsmasq"               # the user dnsmasq drops to
     dns_uid: int | None = None
     ntp_uids: list = field(default_factory=list)   # time services' users that exist
@@ -131,6 +133,7 @@ class GuardPlan:
     table: str = TABLE
     allow_uids: list = field(default_factory=list)
     allow_gids: list = field(default_factory=list)
+    allow_programs: list = field(default_factory=list)
     dns_user: str | None = None
     dns_uid: int | None = None
     ntp_uids: list = field(default_factory=list)
@@ -267,11 +270,13 @@ def build(policy, env):
             notes.append(f"allowed group {g} does not exist")
     p.allow_uids = sorted(set(p.allow_uids))
     p.allow_gids = sorted(set(p.allow_gids))
-    if ks == "all" and not p.allow_uids and not p.allow_gids:
+    p.allow_programs = list(env.programs)
+    nobody = not p.allow_uids and not p.allow_gids and not p.allow_programs
+    if ks == "all" and nobody:
         raise PlanError('kill_switch = "all" with no allowed user or group that exists: not even '
                         "the proxy could reach the internet (set guard.allow_users or "
                         "guard.allow_groups)")
-    if not p.allow_uids and not p.allow_gids:
+    if nobody:
         notes.append("no allowed user or group exists: the kill-list addresses are closed to the "
                      "proxy too")
     p.dns_user, p.dns_uid = env.dns_user, env.dns_uid

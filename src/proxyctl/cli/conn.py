@@ -73,7 +73,7 @@ def cmd_list(ctx, args, out):
 
 def read_links(items):
     if items == ["-"]:
-        items = sys.stdin.read().split()
+        items = sys.stdin.read().replace("\ufeff", "").split()     # PowerShell can add one
     return [x.strip() for x in items if "://" in x]
 
 
@@ -96,7 +96,7 @@ def cmd_add(ctx, args, out):
 def cmd_import_config(ctx, args, out):
     try:
         if args.file == "-":
-            text = sys.stdin.read()
+            text = sys.stdin.read().replace("\ufeff", "")
         else:
             with open(os.path.expanduser(args.file), encoding="utf-8") as f:
                 text = f.read()

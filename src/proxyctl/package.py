@@ -1,5 +1,5 @@
-"""What the Debian package's maintainer scripts, and the install and uninstall scripts for macOS,
-ask of proxyctl (`proxyctl package-hook`).
+"""What the Debian package's maintainer scripts, and the install and uninstall scripts for macOS
+and Windows, ask of proxyctl (`proxyctl package-hook`).
 
 - `configure OLD_VERSION` (postinst): upgrade state.json's schema (the old file is kept as
   state.json.v<N>), rewrite the units proxyctl generated, restart the core only if it runs and
@@ -55,8 +55,10 @@ def configure(ctx, old_version=None):
     if ctx.config_error:
         lines.append(f"config.toml cannot be read ({ctx.config_error}); the core and guard "
                      "stay as they are")
-    state = _load_state(ctx, lines)
     plat, core = ctx.platform, ctx.core
+    if plat.name == "windows":
+        plat.ensure_system_user(ctx.settings.core.user)     # the folders and who may read them
+    state = _load_state(ctx, lines)
     unit_known = os.path.exists(os.path.join(ctx.paths.units, core.service)) \
         or plat.is_enabled(core.service)
     if state is not None and not ctx.config_error and ctx.settings.managed \

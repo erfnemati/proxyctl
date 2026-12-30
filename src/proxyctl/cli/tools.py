@@ -114,9 +114,9 @@ def register(sp):
                    "proxy, or undo it",
                    description="Each tool gets its own small settings file (or block), named "
                    "after proxyctl, and `off` takes exactly that away again. Tools that are not "
-                   "installed are skipped. system-proxy is the proxy in macOS's System Settings; "
-                   "apt and docker are for Linux. Claude Code is set per user (default: the one "
-                   "behind sudo).",
+                   "installed are skipped. system-proxy is the proxy in the settings of macOS "
+                   "and Windows; apt and docker are for Linux. Claude Code is set per user "
+                   "(default: the one behind sudo).",
                    examples=["proxyctl tools on", "proxyctl tools on apt git",
                              "proxyctl tools on claude-code --user alice",
                              "proxyctl tools off"])

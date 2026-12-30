@@ -8,14 +8,18 @@ are the real backends, tests use a fake.
 import os
 import shlex
 import socket
+import stat
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import ClassVar
 
 
 @dataclass(frozen=True)
 class Paths:
     root: str = "/"
+    exe: ClassVar[str] = ""        # what the name of a program ends with
+    program: ClassVar[tuple] = ()  # argv that runs proxyctl again, where the system fixes it
 
     def _p(self, *parts):
         return os.path.join(self.root, *[p.lstrip("/") for p in parts])
@@ -106,6 +110,8 @@ class Platform(ABC):
     netcat = "/bin/nc.openbsd"     # a netcat with -X 5 and -x, for ssh
     listen_tool = "ss"         # what listening() runs
     temp_dir = None            # where the core's user can read a temporary file (None: default)
+    root_hint = "run as root (sudo proxyctl ...)"
+    editors = ("sensible-editor", "nano", "vi")      # `config edit` without EDITOR
 
     def __init__(self, paths=None):
         self.paths = paths or Paths()
@@ -212,6 +218,43 @@ class Platform(ABC):
         """Make the service manager read changed unit files and drop-ins."""
         self.run(["systemctl", "daemon-reload"])
 
+    def test_core(self, cmd, cwd, env, ids):
+        """Start the temporary core of `proxyctl test`, as the core's user when `ids` says so.
+        Returns the process."""
+        kw = {"user": ids[0], "group": ids[1], "extra_groups": []} if ids else {}
+        return subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, **kw)
+
+    def test_core_ended(self, cmd):  # noqa: B027 - optional
+        """Undo what test_core() needed."""
+
+    def open_folder(self, path):
+        """Let the core's user read a folder made for it."""
+        os.chmod(path, 0o755)
+
+    def open_files(self, paths):
+        """What is wrong with who may read the files with server keys, as texts."""
+        wrong = []
+        for path, mask in paths:
+            try:
+                mode = stat.S_IMODE(os.stat(path).st_mode)
+            except OSError:
+                continue
+            if mode & mask:
+                wrong.append(f"{path} is {mode:o}")
+        return wrong
+
+    def mirror_units(self, cmd, name, db):
+        """[(name, text)] of what syncs a source when v2rayN's database changes; the last one is
+        to be enabled."""
+        from proxyctl.sources import v2rayn
+        return list(zip(v2rayn.unit_names(name), v2rayn.units(shlex.join(cmd), name, db),
+                        strict=True))
+
+    def v2rayn_db(self):
+        """v2rayN's database, or None to look in the users' home folders."""
+        return None
+
     def core_unit(self, core, settings):
         """The text install_unit() takes for the core."""
         return core.unit(settings)
@@ -267,6 +310,11 @@ class Platform(ABC):
         return found
 
     # ----- tools -----
+
+    def learn_roots(self, url, proxy):
+        """Let the system fetch the certificate authority of a site it does not know yet. True
+        when it is worth trying again."""
+        return False
 
     def python_env(self):
         """Variables a Python started with an empty environment needs."""

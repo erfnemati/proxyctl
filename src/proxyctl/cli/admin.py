@@ -223,10 +223,10 @@ def cmd_config_edit(ctx, args, out):
             current = f.read()
     except FileNotFoundError:
         current = None
-    editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "")
+    editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "",
+                         posix=os.name != "nt")
     if not editor:
-        found = next((e for e in ("sensible-editor", "nano", "vi") if ctx.platform.which(e)),
-                     None)
+        found = next((e for e in ctx.platform.editors if ctx.platform.which(e)), None)
         if not found:
             raise Fail("no editor found; set EDITOR")
         editor = [found]

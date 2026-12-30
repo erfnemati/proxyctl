@@ -21,6 +21,7 @@ import contextlib
 import hashlib
 import json
 import os
+import pathlib
 import sqlite3
 import tempfile
 from dataclasses import dataclass, field
@@ -79,6 +80,13 @@ class Snapshot:
 
 # ---------- reading ----------
 
+def _uri(path):
+    """SQLite's name for a database that is only read."""
+    if os.name == "nt":
+        return pathlib.Path(path).absolute().as_uri() + "?mode=ro"
+    return f"file:{path}?mode=ro"
+
+
 def open_snapshot(path=None, data=None):
     """An in-memory copy of the database, from a path (read only) or from bytes (stdin)."""
     tmp = None
@@ -92,7 +100,7 @@ def open_snapshot(path=None, data=None):
             raise SourceError(f"no v2rayN database at {path}")
         mem = sqlite3.connect(":memory:")
         try:
-            with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as src:
+            with contextlib.closing(sqlite3.connect(_uri(path), uri=True)) as src:
                 src.backup(mem)
         except sqlite3.Error:
             mem.close()

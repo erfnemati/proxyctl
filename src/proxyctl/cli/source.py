@@ -1,7 +1,6 @@
 """source list|import|add|sync|remove: profiles from v2rayN, copied once or mirrored."""
 import contextlib
 import os
-import shlex
 import sys
 
 from proxyctl import pipeline
@@ -34,7 +33,8 @@ def _snapshot(ctx, db, selected=False):
                 raise Fail("--selected needs the database's own folder, not --db -")
             with contextlib.closing(v2rayn.open_snapshot(data=data)) as db_:
                 return v2rayn.read(db_), None
-        path = os.path.abspath(os.path.expanduser(db)) if db else v2rayn.default_db(ctx.paths)
+        path = os.path.abspath(os.path.expanduser(db)) if db else (
+            ctx.platform.v2rayn_db() or v2rayn.default_db(ctx.paths))
         with contextlib.closing(v2rayn.open_snapshot(path)) as db_:
             return v2rayn.read(db_, v2rayn.selected_id(path)), path
     except v2rayn.SourceError as e:
@@ -78,11 +78,8 @@ def cmd_import(ctx, args, out):
 
 
 def _units(ctx, name, path):
-    service, unit = v2rayn.unit_names(name)
-    cmd = " ".join(shlex.quote(a) for a in command(ctx.paths))
-    stext, ptext = v2rayn.units(cmd, name, path)
-    ctx.platform.install_unit(service, stext)
-    ctx.platform.install_unit(unit, ptext)
+    for unit, text in ctx.platform.mirror_units(command(ctx.paths), name, path):
+        ctx.platform.install_unit(unit, text)
     ctx.platform.service("enable", unit)
     ctx.platform.service("start", unit)
     return unit

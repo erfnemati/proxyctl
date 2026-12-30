@@ -10,6 +10,8 @@ import json
 import os
 from abc import ABC, abstractmethod
 
+from proxyctl.guard import env as genv
+
 
 class GuardError(Exception):
     """Guard was not changed, or not as asked. Safe to print."""
@@ -78,6 +80,13 @@ class GuardSystem(ABC):
     @abstractmethod
     def plan_of(self, files):
         """What start_dns() needs of a plan, from files that were kept earlier."""
+
+    def user_id(self, name):
+        """What the firewall knows a user by, or None."""
+        return genv.uid_of(name)
+
+    def group_id(self, name):
+        return self.platform.group_id(name)
 
     # ----- on -----
 

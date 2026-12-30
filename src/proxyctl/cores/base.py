@@ -13,6 +13,8 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 
+from proxyctl.files import replace
+
 
 class CoreError(Exception):
     """Something about the core failed. Safe to print: never quotes the core's own output,
@@ -27,6 +29,7 @@ class Core(ABC):
 
     def __init__(self, paths):
         self.paths = paths
+        self.binary_name += getattr(paths, "exe", "")
 
     # ----- where things are -----
 
@@ -74,7 +77,7 @@ class Core(ABC):
         if os.path.lexists(tmp):
             os.unlink(tmp)
         os.symlink(version, tmp)
-        os.replace(tmp, path)
+        replace(tmp, path)
 
     def prune(self, keep=3):
         """Delete old versions, never the current or previous one."""

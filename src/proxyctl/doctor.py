@@ -9,9 +9,7 @@ app, so a working request is all there is.
 Only verdicts, test hosts and connection names are printed: the log can name proxy servers.
 Everything that runs or connects goes through the platform, so tests can fake it.
 """
-import os
 import re
-import stat
 import sys
 import time
 from dataclasses import dataclass
@@ -196,14 +194,8 @@ class Doctor:
 
     def modes(self):
         p = self.ctx.paths
-        wrong = []
-        for path, mask in ((p.state, 0o077), (p.config, 0o077), (p.core_config, 0o027)):
-            try:
-                mode = stat.S_IMODE(os.stat(path).st_mode)
-            except OSError:
-                continue
-            if mode & mask:
-                wrong.append(f"{path} is {mode:o}")
+        wrong = self.ctx.platform.open_files(
+            ((p.state, 0o077), (p.config, 0o077), (p.core_config, 0o027)))
         self.results.append(_ok("core", not wrong, "files with server keys are closed to others",
                                 "; ".join(wrong)))
 

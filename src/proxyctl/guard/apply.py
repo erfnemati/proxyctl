@@ -25,7 +25,6 @@ off), `kept.json` (the policy last kept), `last-good/` (the files last kept) and
 (gone after a reboot): `guard-applied.json` (the policy now applied) and `guard-trial.json`.
 """
 import contextlib
-import fcntl
 import json
 import os
 import secrets
@@ -35,7 +34,7 @@ import sys
 import time
 
 from proxyctl import geo
-from proxyctl.files import write_atomic
+from proxyctl.files import lock_file, replace, unlock_file, write_atomic
 from proxyctl.guard import env as genv
 from proxyctl.guard import plan as gplan
 from proxyctl.guard import units
@@ -60,10 +59,10 @@ def locked(paths):
     os.makedirs(os.path.dirname(w.lock), exist_ok=True)
     fd = os.open(w.lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        lock_file(fd)
         yield w
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        unlock_file(fd)
         os.close(fd)
 
 
@@ -96,6 +95,8 @@ def command(paths):
     """argv that runs this proxyctl again (for units and the revert timer): the program
     running now when it is a proxyctl, since an older script of that name may come first in
     PATH (migrate)."""
+    if paths.program:
+        return list(paths.program)
     me = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
     if os.path.basename(me) == "proxyctl" and os.path.isfile(me) and os.access(me, os.X_OK):
         cmd = [me]
@@ -161,7 +162,7 @@ def activate(ctx, policy, files, plan, boot=False):
     except Exception:
         _rm(new)
         raise
-    os.replace(new, w.file(rules))
+    replace(new, w.file(rules))
     changed = set()
     for name in others:
         path = w.file(name)

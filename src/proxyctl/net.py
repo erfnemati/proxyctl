@@ -7,6 +7,7 @@ published next to the file, or a `.sha256sum`/`.sha256` file at the same URL.
 import hashlib
 import json
 import re
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -44,9 +45,18 @@ def opener(ctx, use_proxy=True):
 
 def fetch(ctx, url, timeout=30, user_agent=None, use_proxy=True, limit=MAX_BYTES):
     req = urllib.request.Request(url, headers={"User-Agent": user_agent or USER_AGENT})
-    try:
+
+    def read():
         with opener(ctx, use_proxy).open(req, timeout=timeout) as r:
-            data = r.read(limit + 1)
+            return r.read(limit + 1)
+    try:
+        try:
+            data = read()
+        except urllib.error.URLError as e:
+            if not isinstance(e.reason, ssl.SSLCertVerificationError) \
+                    or not ctx.platform.learn_roots(url, proxy_url(ctx) if use_proxy else None):
+                raise
+            data = read()
     except urllib.error.HTTPError as e:
         raise NetError(f"download failed: HTTP {e.code}", e.code) from None
     except Exception as e:
