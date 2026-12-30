@@ -396,7 +396,8 @@ def reach_as(account, host):
         pass
     sh(["icacls", WORK, "/grant", "*S-1-1-0:(OI)(CI)M"])
     code = (f"import socket; s = socket.create_connection(('{host}', 443), timeout=6); "
-            "print('reached')")
+            "print('reached'); import subprocess; print(subprocess.run(['whoami', '/all'], "
+            "capture_output=True, text=True).stdout, s.getpeername())")
     with open(unit, "w") as f:
         json.dump({"name": name, "kind": "once", "log": log, "argv": [
             PROGRAM + r"\python\python.exe", "-c", code]}, f)
@@ -502,6 +503,29 @@ def dns_rule():
               ".NameServers.IPAddressToString")
 
 
+def diagnose():
+    """Which filters Windows finds for a process of SYSTEM."""
+    import xml.etree.ElementTree as ET
+    print(read(WORK + r"\as.log").decode(errors="replace")[:6000])
+    ip = socket.getaddrinfo(KILL, 443, socket.AF_INET)[0][4][0]
+    path = WORK + r"\m.xml"
+    print(sh(["netsh", "wfp", "show", "filters", "file=" + path, "protocol=6", "remoteaddr=" + ip,
+              "remoteport=443", r"appid=C:\Program Files\proxyctl\python\python.exe",
+              "userid=S-1-5-18", "dir=out", "verbose=on"]))
+    for i in ET.parse(path).iter("item"):
+        if i.find("filterKey") is not None and "CONNECT" in (i.findtext("layerKey") or ""):
+            print(i.findtext("displayData/name"), "|", i.findtext("subLayerKey"), "|",
+                  i.findtext("action/type"), "|", i.findtext("effectiveWeight/uint64"), "|",
+                  "".join(x.text or "" for x in i.findall("flags/item")), "|",
+                  ET.tostring(i.find("filterCondition"), "unicode")[:700].replace("\n", "")
+                  if "proxyctl" in (i.findtext("displayData/name") or "") else "")
+    sh(["netsh", "wfp", "show", "state", "file=" + path])
+    subs = {i.findtext("subLayerKey"): (i.findtext("displayData/name"), i.findtext("weight"))
+            for i in ET.parse(path).iter("item") if i.find("weight") is not None
+            and i.find("subLayerKey") is not None and i.find("filterKey") is None}
+    print(sorted(subs.items(), key=lambda x: -int(x[1][1] or 0))[:12])
+
+
 def test_guard():
     print("== guard: the kill list", flush=True)
     os.makedirs(os.path.dirname(ALLOWED), exist_ok=True)
@@ -531,6 +555,7 @@ def test_guard():
     closed("try: the kill list is closed")
     check("try: an allowed account gets there", reach_as(r"NT AUTHORITY\NetworkService", KILL))
     check("try: another account does not", not reach_as("LocalSystem", KILL))
+    diagnose()
     check("try: the core gets there", via(url=f"https://{KILL}/") is not None)
     check("try: Windows asks guard for names", dns_rule() == "127.0.0.1", dns_rule())
     st = is_on()
