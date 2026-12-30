@@ -33,7 +33,7 @@ may work.
 
 How to get the package, also for a machine without internet: [docs/install.md](docs/install.md).
 
-A first macOS version, without the kill switch, is ready for testing:
+A first macOS version is ready for testing:
 [docs/setup-macos.md](docs/setup-macos.md).
 
 ## Locked out?

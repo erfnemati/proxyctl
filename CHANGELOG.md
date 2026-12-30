@@ -7,7 +7,9 @@ follow [semantic versioning](https://semver.org/).
 
 - macOS, for testing: the core, connections, subscriptions, routes, pins, tests and automatic
   updates as launchd jobs, the system proxy (`tools on system-proxy`), and the shell, git and ssh
-  settings. Without the kill switch and split DNS. See `docs/setup-macos.md`.
+  settings. See `docs/setup-macos.md`.
+- The kill switch and split DNS on macOS, with pf and a DNS service of its own. Same commands, modes
+  and trials as on Linux.
 
 ## 0.1.0
 

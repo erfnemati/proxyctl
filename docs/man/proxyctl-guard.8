@@ -40,7 +40,7 @@ proxyctl\-guard \- the kill switch and split DNS
 .B proxyctl guard kill remove N...
 .br
 .SH DESCRIPTION
-Guard keeps traffic on the proxy: nftables closes the kill list to everyone but the proxy (kill_switch = domains) or everything but the proxy (all), and dnsmasq splits DNS between the network's DNS, named resolvers and DoH through the proxy.
+Guard keeps traffic on the proxy: the firewall closes the kill list to everyone but the proxy (kill_switch = domains) or everything but the proxy (all), and a DNS server on this machine splits DNS between the network's DNS, named resolvers and DoH through the proxy.
 
 Safety: `try` turns guard on with a timer that turns it back unless `keep` is run; `on` with settings that were never kept is a trial too; `off` works whatever the config says.
 .SH ACTIONS

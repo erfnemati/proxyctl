@@ -43,7 +43,11 @@ guard rules listed there are safety rules; do not weaken them.
 - `tools/` (one module per tool behind `base.Tool`), `doctor.py`, `presets.py`, `asuser.py`
   (run a function as another user). `tools/gen_docs.py` in the repository root builds the
   reference.
-- `guard/`: `plan.py` (policy from settings and state, `build()` -> `GuardPlan`: which DNS
+- `guard/`: `system.py` (`GuardSystem`, what a system has to provide; `Platform.guard()` returns
+  it), `linux.py` and `macos.py` (`MacGuard`, and the DNS job), `pf.py` (renderer), `resolver.py`
+  (a DNS server for systems without dnsmasq's sets: plain DNS and DoH, closes a kill name's addresses
+  before it answers). The rest is shared or Linux's: `plan.py` (policy from settings and state,
+  `build()` -> `GuardPlan`: which DNS
   server answers each name, the kill names), `env.py` (machine facts: network DNS, users,
   WireGuard endpoints), `nft.py`, `dnsmasq.py`, `doh.py` (renderers), `units.py` (unit texts),
   `apply.py` (trial, keep, on, off, boot, refresh, resolv.conf, marker files; all under one
@@ -51,9 +55,10 @@ guard rules listed there are safety rules; do not weaken them.
   WireGuard marks), `wrap.py` (desktop-entry overrides).
 - `sources/v2rayn.py`: snapshot, reader, import, sync, path unit texts.
 - `platform/`: `base.py` (`Paths`, `Platform`; its defaults are Linux's), `posix.py` (shared),
-  `linux.py` (systemctl, systemd-run, nft, useradd), `macos.py` (launchctl, dscl, log files) and
-  `macos_prefs.py` (the system proxy, through SystemConfiguration).
-- `install-macos.sh` and `packaging/macos/` (the launcher, the uninstall script).
+  `linux.py` (systemctl, systemd-run, nft, useradd), `macos.py` (launchctl, dscl, pfctl, log files),
+  `macos_prefs.py` (SystemConfiguration through ctypes, the system proxy) and `macos_dns.py` (the
+  DNS setting in the dynamic store).
+- `install-macos.sh` and `packaging/macos/` (the launcher, `uninstall.sh`, `guard-off.sh`).
 - `migrate/`: `legacy.py` (find and read the old files; the guard config is evaluated by bash
   with the old script's own defaults block), `convert.py` (old files -> config.toml text and a
   State), `compare.py` (old and new renders by meaning), `run.py` (plan, run with a journal,
@@ -135,7 +140,8 @@ Docker daemon need a VM.
 `.github/workflows/macos.yml` runs the unit tests and `tests/macos/e2e.py` on a macOS runner, on
 Apple silicon and Intel. The end-to-end test installs proxyctl with the install script, runs a real
 Xray against `tests/container/upstream.py` on the same machine, and checks launchd, routes, updates,
-the system proxy and that uninstalling puts everything back. It changes the machine, so it refuses to
+the system proxy, guard with real pf rules and DNS settings, and that uninstalling puts everything
+back. It changes the machine, so it refuses to
 run unless `CI=true`; do not run it on a Mac you use. A restart, sleep, a change of network, a VPN
 and the desktop's own notices are not covered. `tests/unit/test_macos.py` tests the same code with a
 fake launchd on any system.
@@ -238,6 +244,17 @@ fake launchd on any system.
   `/etc/ssl/cert.pem` then.
 - The launcher tries the Python found at install time first, then others, so that removing one
   Python does not break the update job.
+
+- Guard does not use dnsmasq on macOS: its `ipset` and `nftset` options are not in the macOS build,
+  so it cannot put a kill name's addresses into a pf table.
+- The anchor `com.apple/proxyctl` is reached through the main rule `anchor "com.apple/*" all`. The
+  rules keep no state. pf is turned on with `pfctl -E` and given back with the token (`-X`), so it
+  stays on for others who want it.
+- The table `kill` is declared without addresses, so loading the rules again keeps its contents.
+- The DNS setting goes into the dynamic store (`Setup:/Network/Service/ID/DNS`), not the preferences.
+  A key that was not there is added as a temporary one: configd removes it when the DNS job dies.
+- The DNS job runs as root and answers from a child process as `_proxyctl_dns`; the child asks the
+  parent to add addresses to pf.
 
 ### Packaging
 

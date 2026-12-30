@@ -1,8 +1,8 @@
 # macOS
 
 proxyctl on a Mac runs the core, connections, subscriptions, routes, pins, speed tests, automatic
-updates, the system proxy and the shell, git and ssh settings. There is no kill switch and no split
-DNS yet: `guard` and `dns` say so and change nothing.
+updates, the system proxy, the shell, git and ssh settings, and the kill switch with split DNS
+(`guard`).
 
 This is a test version, on the branch `macos`. There is no release of it. It is tested on GitHub's
 macOS machines against a test server: macOS 26 on Apple silicon with Python from Homebrew, macOS 15
@@ -78,7 +78,43 @@ network service added later (a new USB adapter, for example) needs `tools on sys
 Routes, pins, presets and the rest are the same as on Linux: [routing-and-geo.md](routing-and-geo.md),
 [config.md](config.md), [cli.md](cli.md).
 
+## The kill switch
+
+`guard` has the same commands and the same two modes as on Linux; [guard.md](guard.md) explains them.
+It is off until you turn it on. Put what must not go around the proxy on the kill list, then try it:
+
+    sudo proxyctl guard kill add domain:example.org
+    sudo proxyctl guard try
+
+The trial lasts 120 seconds and turns itself off. A restart ends it too. To keep the rules, also after
+a restart, run this during the trial:
+
+    sudo proxyctl guard keep
+
+To turn it off, for now or for good:
+
+    sudo proxyctl guard off
+    sudo proxyctl guard disable
+
+What it does on a Mac:
+
+- The rules are in a pf anchor of their own, `com.apple/proxyctl`, which macOS's standard rules
+  already call. `/etc/pf.conf` and other rules are never changed. If your main pf rules do not have
+  the line `anchor "com.apple/*"`, guard refuses to start.
+- A small DNS server, part of proxyctl, answers on `127.0.0.1` port 53. If another program uses that
+  port (dnsmasq, for example), guard refuses to start.
+- The system's DNS setting is changed only in memory. System Settings keeps showing your own DNS
+  servers, and a restart always brings them back.
+
+[What is different from Linux](#what-is-different-from-linux) lists its limits here. Read them before
+you rely on it.
+
 ## If the network stops working
+
+If guard is on, this one command gives the network back. It removes guard's rules, puts the DNS
+setting back and keeps guard off after a restart. It works when `proxyctl` or Python does not:
+
+    sudo /usr/local/lib/proxyctl/guard-off.sh
 
 Browsers have no network while the system proxy is on and the core is not running. Turn the settings
 off:
@@ -102,9 +138,8 @@ silicon and `Xray-macos-64.zip` for Intel, from the
 
 ## What is different from Linux
 
-- No `guard`, `dns`, `bundle` and `migrate`, and no mirroring of v2rayN (`source add`). A one-time
+- No `bundle` and `migrate`, no `guard wrap`, and no mirroring of v2rayN (`source add`). A one-time
   copy works with `source import v2rayn --db PATH`.
-- A preset adds its routes and geo files, not its DNS rules and kill list.
 - The services are launchd jobs: `proxyctl.core`, `proxyctl.update` and `proxyctl.logs`, with their
   files in `/Library/LaunchDaemons`.
 
@@ -118,23 +153,45 @@ silicon and `Xray-macos-64.zip` for Intel, from the
   `update.interval` says), so a Mac that was off or asleep catches up.
 - `update self` does not work. Run the install script again.
 
+The kill switch:
+
+- Traffic that macOS forwards for others (Internet Sharing, virtual machines behind NAT) is always
+  held to the rules. `block_forward` and `forward_allow_from` have no effect.
+- A virtual machine bridged onto your network has its own address there and is not held.
+- `guard.wireguard` has no effect. For a WireGuard tunnel in `all` mode, put its server's address in
+  `direct_allow`.
+- A VPN that brings its own DNS servers, and a profile with encrypted DNS, win over guard's DNS
+  server. Names looked up that way do not close the kill list's addresses. Address ranges on the list
+  and the `all` mode do not depend on DNS.
+- In `all` mode, answers over UDP to requests that came in from the internet are blocked too.
+- After a restart there are a few seconds before guard's job runs in which the rules are not there.
+- The servers in `dns.doh` must speak HTTP/1.1. The default ones do.
+- `resolver.when_connection` takes the name of a VPN as `scutil --nc list` shows it.
+- The jobs are `proxyctl.dns`, `proxyctl.guard`, `proxyctl.guard-refresh` and, during a trial,
+  `proxyctl.guard-revert`. Their logs are `dns.log` and `guard.log` in `/var/log/proxyctl/`.
+
 ## Remove
 
     sudo /usr/local/lib/proxyctl/uninstall.sh
 
 It puts the system proxy and the other settings back, stops the jobs and deletes everything,
-connections included. `--keep-settings` leaves `/etc/proxyctl` and `/var/lib/proxyctl`; after
-installing again, `sudo proxyctl apply` starts the core with them.
+connections included. If guard is on, it is turned off first. `--keep-settings` leaves
+`/etc/proxyctl` and `/var/lib/proxyctl`; after installing again, `sudo proxyctl apply` starts the core with them.
 
 ## Please test
 
-Takes about 15 minutes. Before you start, note your proxy settings, to compare at the end:
+Takes about 30 minutes. Before you start, note your proxy, DNS and pf settings, to compare at the end:
 
     scutil --proxy > ~/proxy-before.txt
+    scutil --dns > ~/dns-before.txt
+    sudo pfctl -s info 2>/dev/null | head -1 > ~/pf-before.txt
+    sudo pfctl -s rules 2>/dev/null >> ~/pf-before.txt
+
+Keep the [command that gives the network back](#if-the-network-stops-working) at hand: this page is
+not reachable without a network.
 
 1. Install and set up, as above. `sudo proxyctl test` should say that at least one connection works.
 2. `sudo proxyctl tools on`, then `sudo proxyctl doctor`. Expected: `all checks passed`.
-   `skip  guard` is normal.
 3. Open a page that shows your address in Safari and in one other browser. Expected: the address of
    your server. In a new terminal window, `echo $https_proxy` shows `http://127.0.0.1:10808`.
 4. Switch the network, for example from Wi-Fi to a phone's hotspot. Browsing should still work.
@@ -142,11 +199,33 @@ Takes about 15 minutes. Before you start, note your proxy settings, to compare a
 6. Restart the Mac. `sudo proxyctl status` should say that the core is running, and browsing should
    work without doing anything.
 7. If you use a VPN, connect it and say what happens.
-8. `sudo proxyctl guard on`. Expected: it is not available on macOS yet.
-9. `sudo proxyctl tools off`, then `scutil --proxy | diff ~/proxy-before.txt -`. Expected: no output.
+8. `sudo proxyctl tools off`, then `scutil --proxy | diff ~/proxy-before.txt -`. Expected: no output.
    Browsing works without the proxy.
-10. `sudo proxyctl tools on system-proxy` again, then remove proxyctl as above, and run the `diff`
-    once more. Expected: no output, and browsing works.
+
+Then the kill switch, with the tools off:
+
+9. `sudo proxyctl guard kill add domain:example.org`, then `sudo proxyctl guard try 180`. Expected:
+   no line with `FAIL`. While the trial runs:
+   - `curl -m 10 https://example.org` fails;
+   - `curl -m 20 -x http://127.0.0.1:10808 https://example.org` works;
+   - other pages open in the browser as usual.
+10. Wait until the three minutes are over. Expected: `sudo proxyctl guard status` says that it is off,
+    `curl -m 10 https://example.org` works, and these two show no difference:
+
+        scutil --dns | diff ~/dns-before.txt -
+        (sudo pfctl -s info | head -1; sudo pfctl -s rules) 2>/dev/null | diff ~/pf-before.txt -
+
+    The number of days in the first line of pf may differ. If you changed the network since the
+    start, the DNS servers differ too.
+11. `sudo proxyctl guard try 600`, and restart the Mac during the trial. Expected: guard is off
+    afterwards and browsing works.
+12. `sudo proxyctl guard try`, then `sudo proxyctl guard keep`, and restart. Expected: `guard status`
+    says that it is on, and `curl -m 10 https://example.org` fails.
+13. With guard on, switch the network, let the Mac sleep and wake it, and connect your VPN if you use
+    one. Browsing should work each time, and `curl -m 10 https://example.org` should still fail.
+14. `sudo proxyctl guard disable`. Expected: as in step 10.
+15. `sudo proxyctl tools on system-proxy` and `sudo proxyctl guard on --no-trial`, then remove proxyctl
+    as above. Expected: browsing works, and the `diff` commands from steps 8 and 10 show nothing.
 
 Send back:
 
@@ -154,6 +233,7 @@ Send back:
 - `sw_vers` and `uname -m`;
 - where Python came from, python.org or Homebrew;
 - after step 2: `sudo proxyctl doctor` and `sudo proxyctl tools status`;
+- what `guard try` printed in step 9, and `sudo proxyctl guard status` during the trial;
 - if something failed: the message, and `sudo proxyctl status`.
 
 These show connection names, so replace a name that says too much. Do not send links, subscription
