@@ -1,6 +1,6 @@
 # proxyctl guidance
 
-A CLI for Linux (and macOS) that runs Xray as a local proxy, guards the machine (nftables kill switch,
+A CLI for Linux (and macOS, Windows) that runs Xray as a local proxy, guards the machine (nftables kill switch,
 split DNS) and points tools at the proxy. Python 3.11+, standard library only. The repository
 is public.
 

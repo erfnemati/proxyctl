@@ -10,6 +10,9 @@ follow [semantic versioning](https://semver.org/).
   settings. See `docs/setup-macos.md`.
 - The kill switch and split DNS on macOS, with pf and a DNS service of its own. Same commands, modes
   and trials as on Linux.
+- Windows, for testing: the same as on macOS, as Windows services, with v2rayN mirroring and external
+  mode. The kill switch uses filters of its own in the Windows Filtering Platform and one DNS rule; both
+  are gone after a restart unless kept. New key `guard.allow_programs`. See `docs/setup-windows.md`.
 
 ## 0.1.0
 

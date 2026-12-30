@@ -33,8 +33,8 @@ may work.
 
 How to get the package, also for a machine without internet: [docs/install.md](docs/install.md).
 
-A first macOS version is ready for testing:
-[docs/setup-macos.md](docs/setup-macos.md).
+First versions for macOS and Windows are ready for testing:
+[docs/setup-macos.md](docs/setup-macos.md), [docs/setup-windows.md](docs/setup-windows.md).
 
 ## Locked out?
 
@@ -61,6 +61,7 @@ The package installs these pages in `/usr/share/doc/proxyctl/docs/`.
 - [cli.md](docs/cli.md): every command and option (also `man proxyctl`)
 - [troubleshooting.md](docs/troubleshooting.md)
 - [setup-macos.md](docs/setup-macos.md): macOS, for testers
+- [setup-windows.md](docs/setup-windows.md): Windows, for testers
 - [roadmap.md](docs/roadmap.md): macOS and Windows
 - [migrating.md](docs/migrating.md): from the older private scripts
 - [design-notes.md](docs/design-notes.md): why it behaves the way it does

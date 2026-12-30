@@ -21,7 +21,8 @@ Code from reading server keys and do no harm without a proxy. They are a setting
 sandbox.
 
 On macOS there is no `apt` and `docker`, `system-proxy` sets the proxy in System Settings, and
-`shell` and `git` use other files: see [setup-macos.md](setup-macos.md#use-it).
+`shell` and `git` use other files: see [setup-macos.md](setup-macos.md#use-it). Windows has
+`system-proxy`, `shell`, `git` and `ssh`: see [setup-windows.md](setup-windows.md#use-it).
 
 `tools status` says `on`, `off` or `stale`. Stale means the settings are proxyctl's but point at
 an old address or port; `tools on` again fixes it.

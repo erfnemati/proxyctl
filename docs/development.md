@@ -44,7 +44,8 @@ guard rules listed there are safety rules; do not weaken them.
   (run a function as another user). `tools/gen_docs.py` in the repository root builds the
   reference.
 - `guard/`: `system.py` (`GuardSystem`, what a system has to provide; `Platform.guard()` returns
-  it), `linux.py` and `macos.py` (`MacGuard`, and the DNS job), `pf.py` (renderer), `resolver.py`
+  it), `linux.py`, `macos.py` (`MacGuard`, and the DNS job) and `windows.py` (`WinGuard`, the DNS
+  service, `emergency_off`), `pf.py` and `wfp.py` (renderers), `resolver.py`
   (a DNS server for systems without dnsmasq's sets: plain DNS and DoH, closes a kill name's addresses
   before it answers). The rest is shared or Linux's: `plan.py` (policy from settings and state,
   `build()` -> `GuardPlan`: which DNS
@@ -58,7 +59,11 @@ guard rules listed there are safety rules; do not weaken them.
   `linux.py` (systemctl, systemd-run, nft, useradd), `macos.py` (launchctl, dscl, pfctl, log files),
   `macos_prefs.py` (SystemConfiguration through ctypes, the system proxy) and `macos_dns.py` (the
   DNS setting in the dynamic store).
-- `install-macos.sh` and `packaging/macos/` (the launcher, `uninstall.sh`, `guard-off.sh`).
+  `no_systemd.py` is what macOS and Windows share. `windows.py` uses `win_services.py` (the service
+  manager, and the program behind every service), `win_api.py` (accounts, access lists, registry,
+  adapters, the DNS rule) and `win_wfp.py` (the filters), all through ctypes.
+- `install-macos.sh` and `packaging/macos/` (the launcher, `uninstall.sh`, `guard-off.sh`);
+  `install-windows.ps1` and `packaging/windows/` (the same for Windows).
 - `migrate/`: `legacy.py` (find and read the old files; the guard config is evaluated by bash
   with the old script's own defaults block), `convert.py` (old files -> config.toml text and a
   State), `compare.py` (old and new renders by meaning), `run.py` (plan, run with a journal,
@@ -145,6 +150,15 @@ back. It changes the machine, so it refuses to
 run unless `CI=true`; do not run it on a Mac you use. A restart, sleep, a VPN and the
 desktop's own notices need a real Mac. `tests/unit/test_macos.py` tests the same code with a
 fake launchd on any system.
+
+### Windows
+
+`.github/workflows/windows.yml` runs the unit tests that fit and `tests/windows/e2e.py` on a Windows
+runner, in the same way: install script, services, routes, updates, v2rayN mirroring, the tools, guard
+with real filters and DNS rules, uninstall. It refuses to run unless `CI=true`; do not run it on a PC you
+use. A restart is only imitated (services stopped, filters and volatile keys removed); a real one, sleep,
+Fast Startup, a VPN and WSL need a real PC. `tests/unit/test_windows.py` and `test_guard_windows.py` test
+the same code with fakes on any system.
 
 ## Notes by area
 
@@ -255,6 +269,27 @@ fake launchd on any system.
   A key that was not there is added as a temporary one: configd removes it when the DNS job dies.
 - The DNS job runs as root and answers from a child process as `_proxyctl_dns`; the child asks the
   parent to add addresses to pf.
+
+### Windows
+
+- Code outside `platform/` names units as on Linux; the service is the part before the last dot. A unit is
+  a JSON file in `C:\ProgramData\proxyctl\services`, and every service is our Python running
+  `proxyctl.platform.win_services` with that file. What it starts is in a job object, so nothing stays
+  behind. `disable` deletes the service.
+- `PAUSED` means that the program is down and will be started again; `is_active` wants `RUNNING`.
+- A service never stops itself half way: its programs get `PROXYCTL_JOB` with its name.
+- The core's account is `NT SERVICE\proxyctl-core`; its SID follows from the name, so access lists and
+  filters can name it before the service exists. icacls cannot, hence `win_api.set_access`.
+- The filters and the DNS rule must not outlive a restart: no persistent flag, a volatile registry key.
+  `HKLM\SOFTWARE\proxyctl-running` is volatile too and tells the first proxyctl after a start to empty
+  `run`. Fast Startup keeps all of these, and the services, so the trial's timer goes on.
+- The trial's timer is a service that waits, runs `guard revert`, and calls `emergency_off()` when that
+  fails or hangs. It looks at the wall clock as well, because the seconds stand still during sleep.
+- The filters are in a sublayer of their own at the ALE connect layers. A block has
+  `FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT`, so no other sublayer can permit it again.
+- `guard-off.ps1` repeats the keys of `win_wfp.py` and `win_api.py`; a unit test compares them.
+- Files have no modes there. The data folder's access list is checked by `doctor`.
+- `proxyctl.exe` is compiled at install, because a `.cmd` file cannot pass on a link with `&` in it.
 
 ### Packaging
 

@@ -28,7 +28,8 @@ Run `sudo proxyctl apply` after a change. `sudo journalctl -u proxyctl-update` s
 did, `systemctl list-timers proxyctl-update.timer` when the next one is.
 
 On macOS a launchd job does this and `update self` does not work; see
-[setup-macos.md](setup-macos.md#what-is-different-from-linux).
+[setup-macos.md](setup-macos.md#what-is-different-from-linux). The same goes for the service that does
+it on Windows; see [setup-windows.md](setup-windows.md#what-is-different-from-linux).
 
 ## What can go wrong
 

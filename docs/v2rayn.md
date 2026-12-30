@@ -1,7 +1,8 @@
 # v2rayN profiles
 
 proxyctl can read v2rayN's profile database, `guiConfigs/guiNDB.db` in v2rayN's data folder
-(`~/.local/share/v2rayN` on Linux). It only reads it. It never writes to v2rayN.
+(`~/.local/share/v2rayN` on Linux; on Windows see
+[setup-windows.md](setup-windows.md#with-v2rayn)). It only reads it. It never writes to v2rayN.
 
 v2rayN's database layout is not a public interface and can change with any version. If
 proxyctl says a column is missing, please report it with your v2rayN version (never send the

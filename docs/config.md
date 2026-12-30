@@ -84,6 +84,7 @@ How these work together is in [guard.md](guard.md).
 | `kill_switch` | `"domains"` | `domains`: only the kill list is closed to everyone but the proxy; `all`: only the proxy may reach the internet |
 | `allow_users` | `[]` | users that may go out directly, besides the core's own user |
 | `allow_groups` | `[]` | groups that may go out directly (for example the group v2rayN runs under) |
+| `allow_programs` | `[]` | Windows only: program files, or folders with programs, that may go out directly. Use single quotes: `['C:\path\to\v2rayN']` |
 | `direct_allow` | `[]` | CIDRs any program may reach directly |
 | `block_forward` | `true` | forwarded traffic (containers, VMs, anything this machine routes) is held to the same rules: the kill list with `domains`; with `all`, every new connection to an address outside the local ranges and `direct_allow`, from any interface |
 | `forward_allow_from` | `[]` | interfaces whose forwarded traffic guard leaves alone, for machines this one routes for (a WireGuard server's `wg0`, a hotspot); `"wg*"` matches a prefix. See [guard.md](guard.md#what-it-does) |

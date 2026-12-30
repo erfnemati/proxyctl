@@ -3,8 +3,9 @@
 `proxyctl guard` closes the ways around the proxy and splits DNS. It is off until you turn it
 on. Installing or upgrading never turns it on.
 
-This page describes Linux. The commands and modes are the same on macOS; what differs, and how to get
-back in there, is in [setup-macos.md](setup-macos.md#the-kill-switch).
+This page describes Linux. The commands and modes are the same on macOS and Windows; what differs, and
+how to get back in there, is in [setup-macos.md](setup-macos.md#the-kill-switch) and
+[setup-windows.md](setup-windows.md#the-kill-switch).
 
 ## What it does
 
