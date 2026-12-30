@@ -133,7 +133,8 @@ class _Conditions:
 
     def accounts(self, sids):
         """A security descriptor that gives these accounts and groups the right to match."""
-        text = "O:SYG:SYD:" + "".join(f"(A;;CC;;;{s})" for s in sids)
+        # It belongs to nobody (S-1-0-0): the owner of a descriptor always matches.
+        text = "O:S-1-0-0G:S-1-0-0D:" + "".join(f"(A;;CC;;;{s})" for s in sids)
         found, size = PTR(), w.DWORD()
         if not fn("advapi32", "ConvertStringSecurityDescriptorToSecurityDescriptorW", w.BOOL,
                   w.LPCWSTR, w.DWORD, PTR, PTR)(text, 1, ctypes.byref(found), ctypes.byref(size)):

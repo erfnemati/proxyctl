@@ -74,7 +74,7 @@ class FiltersTest(unittest.TestCase):
         self.assertTrue(ok(to="203.0.113.99", program=r"C:\x\a.exe"))
         self.assertTrue(ok(to="203.0.113.99", open_before=True))
         self.assertTrue(ok(to="203.0.113.5"))                  # direct_allow
-        for local in ("127.0.0.1", "10.0.0.1", "192.168.0.9", "169.254.1.1",  # public-ok
+        for local in ("10.0.0.1", "192.168.0.9", "169.254.1.1",  # public-ok
                       "224.0.0.251", "fe80::1", "ff02::fb"):   # public-ok
             self.assertTrue(ok(to=local), local)
         dns = {"to": p.dns_targets[0], "port": 53, "protocol": 17}

@@ -46,7 +46,14 @@ $old = "$program.old"
 foreach ($d in $new, $old) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
 New-Item -ItemType Directory -Path "$new\bin", "$new\lib", "$new\python" | Out-Null
 $zip = Join-Path $new 'python.zip'
-if ($PythonZip) {
+$stamp = 'sha256-of-the-zip.txt'
+$installed = "$program\python"
+$same = (Test-Path -LiteralPath "$installed\$stamp") -and
+    ([IO.File]::ReadAllText("$installed\$stamp") -eq $sums[$cpu])
+if ($same -and -not $PythonZip) {
+    # An upgrade with the same Python needs no download.
+    Copy-Item -Path "$installed\*" -Destination "$new\python" -Recurse
+} elseif ($PythonZip) {
     Copy-Item -LiteralPath $PythonZip -Destination $zip
 } else {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -60,12 +67,15 @@ if ($PythonZip) {
               "https://www.python.org/ftp/python/$version/$name another way and give it with -PythonZip.")
     }
 }
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sums[$cpu]) {
-    Remove-Item -LiteralPath $new -Recurse -Force
-    Fail "the SHA-256 of Python $version for $cpu is not the expected one; nothing was installed"
+if (Test-Path -LiteralPath $zip) {
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sums[$cpu]) {
+        Remove-Item -LiteralPath $new -Recurse -Force
+        Fail "the SHA-256 of Python $version for $cpu is not the expected one; nothing was installed"
+    }
+    Expand-Archive -LiteralPath $zip -DestinationPath "$new\python"
+    [IO.File]::WriteAllText("$new\python\$stamp", $sums[$cpu])
+    Remove-Item -LiteralPath $zip
 }
-Expand-Archive -LiteralPath $zip -DestinationPath "$new\python"
-Remove-Item -LiteralPath $zip
 # Where this Python looks for code: its own library, and ours. Nothing else.
 $pth = (Get-Item "$new\python\python*._pth").FullName
 [IO.File]::WriteAllText($pth, ([IO.Path]::GetFileNameWithoutExtension($pth) + ".zip`n.`n..\lib`n"))

@@ -252,8 +252,10 @@ class HostTest(unittest.TestCase):
         self.states = []
 
     def host(self, kind, code="", **unit):
-        return ws.Host({"kind": kind, "log": self.log, "argv": [sys.executable, "-c", code],
-                        **unit}, lambda state, code=0: self.states.append(state))
+        h = ws.Host({"kind": kind, "log": self.log, "argv": [sys.executable, "-c", code], **unit},
+                    lambda state, code=0: self.states.append(state))
+        self.addCleanup(h.log.file.close)
+        return h
 
     def text(self):
         with open(self.log) as f:

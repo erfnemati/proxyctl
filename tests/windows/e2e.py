@@ -15,7 +15,8 @@ can use the real test sites. Every check prints PASS or FAIL; the exit status is
 failures.
 
 This program runs as an administrator that guard does not let out, so what it can reach itself is
-what guard leaves open. The runner's own programs are allowed, or the job would lose GitHub."""
+what guard leaves open. The runner's own programs are allowed, or the job would lose GitHub. So is
+the upstream's Xray, which stands for a server elsewhere."""
 import json
 import os
 import re
@@ -260,7 +261,8 @@ def test_core():
     check("core runs after the first add", running(), SERVICES.status("proxyctl-core"))
     check("HTTP through the proxy", carried_by(lambda: via()) != [], str(via()))
     check("SOCKS through the proxy", carried_by(lambda: via(socks=True)) != [])
-    link = up("/links.txt").splitlines()[0].replace("#up-vless", "#amp")
+    link = up("/links.txt").splitlines()[0].replace(
+        "#up-vless", "#amp").replace(":10001", ":10098")
     check("a link with & as an argument", "added: amp" in px(["add", link]))
     px("remove amp")
     out = ps("Get-CimInstance Win32_Process | Where-Object Name -eq xray.exe "
@@ -349,14 +351,15 @@ def test_v2rayn():
     folder = os.path.join(os.environ["LOCALAPPDATA"], "v2rayN", "guiConfigs")
     os.makedirs(folder)
     db = os.path.join(folder, "guiNDB.db")
-    one = v2rayn_db.profile("1", 3, "from-v2rayn", "up.test", 10004, "example-ss",
+    one = v2rayn_db.profile("1", 3, "from-v2rayn", HOST, 10004, "example-ss",
                             Security="aes-128-gcm")
     v2rayn_db.build(db, [one])
     out = px("source add v2rayn --sync")
     check("v2rayN's database is found and mirrored", '"from-v2rayn"' in px("list --json"), out)
     px("use from-v2rayn")
     check("a mirrored connection works", carried_by(lambda: via()) == ["in-ss"])
-    v2rayn_db.build(db, [one, {**one, "IndexId": "2", "Remarks": "second"}])
+    v2rayn_db.build(db, [one, {**one, "IndexId": "2", "Remarks": "second",
+                                  "Address": "route.test"}])
     check("a change in v2rayN is followed", wait_for(
         lambda: '"second"' in px("list --json"), 20), read(DATA + r"\logs\source.log"))
     px("use auto")
@@ -470,7 +473,7 @@ def runner():
 
 
 def guard_config(text=""):
-    programs = json.dumps([*RUNNER, os.path.dirname(ALLOWED)])
+    programs = json.dumps([*RUNNER, os.path.dirname(ALLOWED), WORK + r"\xray.exe"])
     write_config("[guard]\nallow_users = [\"NT AUTHORITY\\\\NETWORK SERVICE\"]\n"
                  f"allow_programs = {programs}\n{text}")
 
@@ -495,7 +498,8 @@ def guard_logs():
 
 
 def dns_rule():
-    return ps("(Get-DnsClientNrptPolicy -Effective | Where-Object Namespace -eq '.').NameServers")
+    return ps("(Get-DnsClientNrptPolicy -Effective | Where-Object Namespace -eq '.')"
+              ".NameServers.IPAddressToString")
 
 
 def test_guard():
@@ -645,6 +649,7 @@ def test_guard():
     px("guard disable")
     check("disable: the kill list is open", reach(KILL))
     px("guard teardown")
+    guard_config()
     back("after guard disable and teardown", before)
     if any(w in f for f in FAILED for w in ("guard", "try", "trial", "restart", "all:")):
         guard_logs()
