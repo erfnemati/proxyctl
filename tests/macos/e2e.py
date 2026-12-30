@@ -361,6 +361,8 @@ def net_state():
 def back(name, before):
     """macOS needs a moment to work out its DNS settings again."""
     wait_for(lambda: before.items() <= net_state().items(), 15)
+    # The trial's timer unloads itself a moment after it has put things back.
+    wait_for(lambda: not any(loaded(j) for j in GUARD_JOBS), 10)
     left = [j for j in GUARD_JOBS if loaded(j)]
     check(name + ": no job is left", not left, left)
     return same(name + ": pf and DNS are as before",
